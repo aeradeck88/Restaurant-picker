@@ -46,7 +46,7 @@ You do the account/key steps yourself; nothing secret lives in this repo.
    supabase db push
    ```
 3. **Auth → Email templates → Magic Link**: include `{{ .Token }}` in the body so users get a 6-digit code (the app signs in with the code, no links).
-4. Copy `.env.example` to `.env` and fill in the project URL and publishable key (Settings → API).
+4. The production project URL and publishable key are baked into `src/lib/supabase.ts`. Use `.env` only to point at a different project.
 
 ### 2. Google Places
 1. In Google Cloud Console, create a project, enable **Places API (New)**, and create an API key restricted to that API.
