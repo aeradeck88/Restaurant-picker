@@ -1,0 +1,222 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
+import type { ComponentProps, ReactNode } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View, type ViewStyle } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { Spacing } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
+import { ThemedText } from './themed-text';
+
+export type IconName = ComponentProps<typeof Ionicons>['name'];
+
+export function Screen({
+  children,
+  scroll = true,
+  padded = true,
+  underHeader = false,
+}: {
+  children: ReactNode;
+  scroll?: boolean;
+  padded?: boolean;
+  /** screen sits below a stack header, so skip the top safe-area inset */
+  underHeader?: boolean;
+}) {
+  const t = useTheme();
+  const inner = padded ? { padding: Spacing.three, gap: Spacing.three } : undefined;
+  return (
+    <SafeAreaView edges={underHeader ? ['left', 'right'] : ['top', 'left', 'right']} style={{ flex: 1, backgroundColor: t.background }}>
+      {scroll ? (
+        <ScrollView contentContainerStyle={[inner, { paddingBottom: Spacing.six }]} keyboardShouldPersistTaps="handled">
+          {children}
+        </ScrollView>
+      ) : (
+        <View style={[{ flex: 1 }, inner]}>{children}</View>
+      )}
+    </SafeAreaView>
+  );
+}
+
+export function Title({ children, sub }: { children: ReactNode; sub?: ReactNode }) {
+  return (
+    <View style={{ gap: 2 }}>
+      <ThemedText style={styles.title}>{children}</ThemedText>
+      {sub ? (
+        <ThemedText type="small" themeColor="textSecondary">
+          {sub}
+        </ThemedText>
+      ) : null}
+    </View>
+  );
+}
+
+export function Button({
+  label,
+  onPress,
+  icon,
+  variant = 'primary',
+  loading,
+  disabled,
+  style,
+}: {
+  label: string;
+  onPress?: () => void;
+  icon?: IconName;
+  variant?: 'primary' | 'secondary' | 'ghost' | 'danger';
+  loading?: boolean;
+  disabled?: boolean;
+  style?: ViewStyle;
+}) {
+  const t = useTheme();
+  const bg =
+    variant === 'primary' ? t.accent : variant === 'secondary' ? t.backgroundElement : 'transparent';
+  const fg = variant === 'primary' ? t.accentText : variant === 'danger' ? '#D93A2B' : t.text;
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled || loading}
+      accessibilityRole="button"
+      style={({ pressed }) => [
+        styles.button,
+        { backgroundColor: bg, opacity: disabled ? 0.45 : pressed ? 0.8 : 1 },
+        variant === 'ghost' && { paddingHorizontal: Spacing.two },
+        style,
+      ]}>
+      {loading ? (
+        <ActivityIndicator color={fg} />
+      ) : (
+        <>
+          {icon ? <Ionicons name={icon} size={18} color={fg} /> : null}
+          <ThemedText style={{ color: fg, fontWeight: '700' }}>{label}</ThemedText>
+        </>
+      )}
+    </Pressable>
+  );
+}
+
+export function Chip({
+  label,
+  selected,
+  onPress,
+  icon,
+}: {
+  label: string;
+  selected?: boolean;
+  onPress?: () => void;
+  icon?: IconName;
+}) {
+  const t = useTheme();
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityState={{ selected }}
+      style={[
+        styles.chip,
+        {
+          backgroundColor: selected ? t.accent : t.backgroundElement,
+          borderColor: selected ? t.accent : t.border,
+        },
+      ]}>
+      {icon ? <Ionicons name={icon} size={14} color={selected ? t.accentText : t.text} /> : null}
+      <ThemedText type="small" style={{ color: selected ? t.accentText : t.text }}>
+        {label}
+      </ThemedText>
+    </Pressable>
+  );
+}
+
+export function Card({ children, style, onPress }: { children: ReactNode; style?: ViewStyle; onPress?: () => void }) {
+  const t = useTheme();
+  const base = [styles.card, { backgroundColor: t.backgroundElement, borderColor: t.border }, style];
+  if (!onPress) return <View style={base}>{children}</View>;
+  return (
+    <Pressable onPress={onPress} style={({ pressed }) => [base, pressed && { opacity: 0.85 }]}>
+      {children}
+    </Pressable>
+  );
+}
+
+export function Badge({ label, tone = 'neutral' }: { label: string; tone?: 'neutral' | 'good' | 'accent' }) {
+  const t = useTheme();
+  const color = tone === 'good' ? t.success : tone === 'accent' ? t.accent : t.textSecondary;
+  return (
+    <View style={[styles.badge, { borderColor: color }]}>
+      <ThemedText style={{ color, fontSize: 11, lineHeight: 14, fontWeight: '700' }}>{label}</ThemedText>
+    </View>
+  );
+}
+
+export function Section({ title, children, right }: { title: string; children: ReactNode; right?: ReactNode }) {
+  return (
+    <View style={{ gap: Spacing.two }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+        <ThemedText type="smallBold" themeColor="textSecondary" style={{ textTransform: 'uppercase', letterSpacing: 0.6 }}>
+          {title}
+        </ThemedText>
+        {right}
+      </View>
+      {children}
+    </View>
+  );
+}
+
+export function Row({ children, wrap, gap = Spacing.two }: { children: ReactNode; wrap?: boolean; gap?: number }) {
+  return <View style={{ flexDirection: 'row', alignItems: 'center', gap, flexWrap: wrap ? 'wrap' : 'nowrap' }}>{children}</View>;
+}
+
+export function Empty({ icon, title, body, action }: { icon: IconName; title: string; body?: string; action?: ReactNode }) {
+  const t = useTheme();
+  return (
+    <View style={styles.empty}>
+      <Ionicons name={icon} size={40} color={t.textSecondary} />
+      <ThemedText type="smallBold" style={{ fontSize: 17, textAlign: 'center' }}>
+        {title}
+      </ThemedText>
+      {body ? (
+        <ThemedText type="small" themeColor="textSecondary" style={{ textAlign: 'center' }}>
+          {body}
+        </ThemedText>
+      ) : null}
+      {action}
+    </View>
+  );
+}
+
+export function Stars({ value, onChange, size = 22 }: { value: number | null; onChange?: (n: number) => void; size?: number }) {
+  const t = useTheme();
+  return (
+    <Row gap={2}>
+      {[1, 2, 3, 4, 5].map((n) => (
+        <Pressable key={n} onPress={onChange ? () => onChange(n) : undefined} hitSlop={4} disabled={!onChange}>
+          <Ionicons name={(value ?? 0) >= n ? 'star' : 'star-outline'} size={size} color={t.accent} />
+        </Pressable>
+      ))}
+    </Row>
+  );
+}
+
+const styles = StyleSheet.create({
+  title: { fontSize: 30, lineHeight: 36, fontWeight: '800' },
+  button: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: Spacing.two,
+    paddingVertical: 12,
+    paddingHorizontal: Spacing.three,
+    borderRadius: 14,
+    minHeight: 48,
+  },
+  chip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  card: { borderRadius: 16, borderWidth: 1, padding: Spacing.three, gap: Spacing.two },
+  badge: { borderWidth: 1, borderRadius: 6, paddingHorizontal: 6, paddingVertical: 1 },
+  empty: { alignItems: 'center', gap: Spacing.two, paddingVertical: Spacing.six, paddingHorizontal: Spacing.four },
+});

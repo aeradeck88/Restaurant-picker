@@ -1,56 +1,81 @@
-# Welcome to your Expo app 👋
+# Restaurant Picker
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+Find every restaurant around you, filter it down, and let the app (or your group) pick.
 
-## Get started
+**Stack:** Expo SDK 58 (React Native, Expo Router) · Supabase (auth, Postgres, realtime, edge function) · Google Places API (New)
 
-1. Install dependencies
+## Features
 
-   ```bash
-   npm install
-   ```
+- **Explore** – every restaurant within 1–25 mi of you, or in any typed area. Sort by distance, rating, name.
+- **Filters** – cuisine, price ($–$$$$), open now, delivers / on DoorDash, dietary (vegetarian, vegan, gluten-free, halal, kosher, dairy-free, nut-free), minimum rating. Filtering is local, so changing filters costs no API calls.
+- **Pick for me** – four modes:
+  - *Surprise me* – random from whatever matches
+  - *Somewhere new* – never-visited places
+  - *Old reliable* – favorites, 4★+ places, or places you keep going back to
+  - *New, but my style* – unvisited places scored against your history (cuisine affinity, usual price, rating)
+- **Groups** – create a group, share a 6-character code, then vote 👍/👎 on 8 options live, or let it pick one at random.
+- **History** – every visit, per-place rollup, ratings, favorites.
+- **Community tags** – Google has no DoorDash or vegan/gluten-free data, so users vote yes/no on each place. Filters use the majority.
 
-2. Start the app
+## Layout
 
-   ```bash
-   npx expo start
-   ```
-
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
-
-```bash
-npm run reset-project
+```
+src/app/            screens (Expo Router)
+  (tabs)/           Explore, Pick, Groups, History, Me
+  place/[id].tsx    restaurant detail, log visit, tags
+  group/[id].tsx    group voting
+  filters.tsx       filter modal
+  sign-in.tsx       email one-time code sign-in
+src/lib/            api, picker logic, filters, groups
+src/providers/      auth + data context
+supabase/
+  migrations/       schema + row level security
+  functions/places/ Google Places proxy (keeps the API key server-side)
 ```
 
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
+## One-time setup
 
-### Other setup steps
+You do the account/key steps yourself; nothing secret lives in this repo.
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+### 1. Supabase
+1. Create a project at supabase.com.
+2. Install the CLI (`npm i -g supabase`), then from this folder:
+   ```bash
+   supabase login
+   supabase link --project-ref <your-project-ref>
+   supabase db push
+   ```
+3. **Auth → Email templates → Magic Link**: include `{{ .Token }}` in the body so users get a 6-digit code (the app signs in with the code, no links).
+4. Copy `.env.example` to `.env` and fill in the project URL and publishable key (Settings → API).
 
-## Learn more
+### 2. Google Places
+1. In Google Cloud Console, create a project, enable **Places API (New)**, and create an API key restricted to that API.
+2. Set a budget alert on the billing account.
+3. Store the key as a Supabase secret and deploy the function:
+   ```bash
+   supabase secrets set GOOGLE_PLACES_API_KEY=<your key>
+   supabase functions deploy places
+   ```
 
-To learn more about developing your project with Expo, look at the following resources:
+One search = up to 3 Text Search calls (60 places). Photos load only on the detail screen.
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+### 3. Run it
+```bash
+npm install
+npx expo start
+```
+Scan the QR code with Expo Go on your phone.
 
-## Join the community
+## Shipping to the stores
 
-Join our community of developers creating universal apps.
+Builds run in Expo's cloud (EAS), so no Mac is needed for iOS.
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+```bash
+npx eas-cli@latest login
+npx eas-cli@latest build:configure      # sets bundle id / package name
+npx eas-cli@latest build --platform all --profile production
+npx eas-cli@latest submit --platform ios
+npx eas-cli@latest submit --platform android
+```
+
+Needs an Apple Developer account and a Google Play Console account. Both stores require a privacy policy URL (the app collects email, location while in use, and visit history).

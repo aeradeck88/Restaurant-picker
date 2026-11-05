@@ -3,24 +3,31 @@
  * There are many other ways to style your app. For example, [Nativewind](https://www.nativewind.dev/), [Tamagui](https://tamagui.dev/), [unistyles](https://unistyl.es/), etc.
  */
 
-import '@/global.css';
 
 import { Platform } from 'react-native';
 
 export const Colors = {
   light: {
-    text: '#000000',
-    background: '#ffffff',
-    backgroundElement: '#F0F0F3',
-    backgroundSelected: '#E0E1E6',
-    textSecondary: '#60646C',
+    text: '#1F1A17',
+    background: '#FFF9F4',
+    backgroundElement: '#F4ECE4',
+    backgroundSelected: '#EADFD3',
+    textSecondary: '#6E625A',
+    accent: '#E8553D',
+    accentText: '#FFFFFF',
+    border: '#E6D9CC',
+    success: '#2E8B57',
   },
   dark: {
-    text: '#ffffff',
-    background: '#000000',
-    backgroundElement: '#212225',
-    backgroundSelected: '#2E3135',
-    textSecondary: '#B0B4BA',
+    text: '#F5EEE8',
+    background: '#141110',
+    backgroundElement: '#221D1A',
+    backgroundSelected: '#2F2824',
+    textSecondary: '#B3A79E',
+    accent: '#FF6B4F',
+    accentText: '#1A0F0C',
+    border: '#3A322C',
+    success: '#4CC38A',
   },
 } as const;
 
