@@ -7,7 +7,13 @@ import { ThemedText } from '@/components/themed-text';
 import { Button, Card, Chip, Row, Screen, Section, Title } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { fetchProfile, updateProfile } from '@/lib/api';
+import * as Linking from 'expo-linking';
+
+import { showAdPrivacyOptions } from '@/lib/ads';
+import { deleteMyAccount, fetchProfile, updateProfile } from '@/lib/api';
+import { LINKS } from '@/lib/config';
+import { checkName } from '@/lib/moderation';
+import { usePlus } from '@/providers/plus';
 import { DIET_LABELS } from '@/lib/cuisines';
 import { supabase } from '@/lib/supabase';
 import type { DietTag } from '@/lib/types';
@@ -23,6 +29,7 @@ export default function Profile() {
   const [name, setName] = useState('');
   const [dietary, setDietary] = useState<DietTag[]>([]);
   const [saving, setSaving] = useState(false);
+  const plus = usePlus();
 
   useEffect(() => {
     fetchProfile()
@@ -35,6 +42,8 @@ export default function Profile() {
   }, []);
 
   async function save() {
+    const bad = name.trim() ? checkName(name, 'Name') : null;
+    if (bad) return Alert.alert(bad);
     setSaving(true);
     try {
       await updateProfile({ display_name: name.trim(), dietary });
@@ -97,7 +106,59 @@ export default function Profile() {
         </Row>
       </Card>
 
-      <Button label="Sign out" variant="danger" icon="log-out-outline" onPress={() => supabase.auth.signOut()} />
+      <LinkCard icon="restaurant" title="Your taste" body="What Mo knows you like" onPress={() => router.push('/taste')} />
+      {plus.available || plus.isPlus ? (
+        <LinkCard icon="star" title={plus.isPlus ? 'Eeny Meeny Plus: on' : 'Go Plus'} body={plus.isPlus ? 'Thanks for the support!' : 'No ads, unlimited groups, events a month out'} onPress={() => router.push('/plus')} />
+      ) : null}
+      <LinkCard icon="help-buoy" title="Help & feedback" body="FAQ, questions, comments and concerns" onPress={() => router.push('/help')} />
+
+      <Row wrap gap={6}>
+        <Chip label="Privacy" onPress={() => Linking.openURL(LINKS.privacy)} />
+        <Chip label="Terms" onPress={() => Linking.openURL(LINKS.terms)} />
+        <Chip
+          label="Ad choices"
+          onPress={() => showAdPrivacyOptions().then((shown) => !shown && Alert.alert('Ad choices', 'No ad privacy settings apply where you are.'))}
+        />
+      </Row>
+
+      <Button label="Sign out" variant="secondary" icon="log-out-outline" onPress={() => supabase.auth.signOut()} />
+      <Button
+        label="Delete account"
+        variant="danger"
+        icon="trash-outline"
+        onPress={() =>
+          Alert.alert(
+            'Delete your account?',
+            'This permanently deletes your profile, history, favorites, friends, invites and the groups you created. It can’t be undone. (A Plus subscription has to be cancelled in your app store.)',
+            [
+              { text: 'Cancel', style: 'cancel' },
+              {
+                text: 'Delete forever',
+                style: 'destructive',
+                onPress: () => deleteMyAccount().catch((e) => Alert.alert('Could not delete', String(e))),
+              },
+            ],
+          )
+        }
+      />
     </Screen>
+  );
+}
+
+function LinkCard({ icon, title, body, onPress }: { icon: 'restaurant' | 'star' | 'help-buoy'; title: string; body: string; onPress: () => void }) {
+  const t = useTheme();
+  return (
+    <Card onPress={onPress}>
+      <Row>
+        <Ionicons name={icon} size={22} color={t.accentInk} />
+        <View style={{ flex: 1 }}>
+          <ThemedText type="smallBold">{title}</ThemedText>
+          <ThemedText type="small" themeColor="textSecondary">
+            {body}
+          </ThemedText>
+        </View>
+        <Ionicons name="chevron-forward" size={20} color={t.textSecondary} />
+      </Row>
+    </Card>
   );
 }

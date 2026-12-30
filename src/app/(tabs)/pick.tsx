@@ -5,6 +5,7 @@ import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, Platform, Pressable, StyleSheet, View } from 'react-native';
 
+import { AdBanner } from '@/components/ad-banner';
 import { Mo } from '@/components/mo';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Card, Empty, KIND_OPTIONS, Row, Screen, Segmented, Title, type IconName } from '@/components/ui';
@@ -12,6 +13,7 @@ import { Display, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { activityInfo, matchesFun } from '@/lib/activities';
 import { logVisit } from '@/lib/api';
+import { remindToRate } from '@/lib/notify';
 import { costLabel } from '@/lib/cost';
 import { cuisineLabel, mainCuisine, priceLabel } from '@/lib/cuisines';
 import { activeFilterCount, activeFunFilterCount } from '@/lib/filters';
@@ -67,7 +69,7 @@ export default function PickScreen() {
 
   function go(reroll = false) {
     if (!reroll) seen.current = new Set();
-    const res = pick(mode, k.filtered, history, historyMatches, seen.current, kind);
+    const res = pick(mode, k.filtered, history, historyMatches, seen.current, kind, d.tasteSeed(kind));
     if (!res.pick) {
       setResult(null);
       setMessage(res.empty ?? 'Nothing to pick from.');
@@ -101,7 +103,8 @@ export default function PickScreen() {
     try {
       await logVisit(result.restaurant, null, kind);
       await d.refreshHistory();
-      Alert.alert('Enjoy!', `${result.restaurant.name} is logged in your history. Rate it later from History.`);
+      remindToRate([result.restaurant]).catch(() => {});
+      Alert.alert('Enjoy!', `${result.restaurant.name} is in your history. Mo will ask how it was tomorrow morning.`);
     } catch (e) {
       Alert.alert('Could not log visit', String(e));
     } finally {
@@ -189,6 +192,7 @@ export default function PickScreen() {
           </Row>
         </Card>
       ) : null}
+      <AdBanner />
     </Screen>
   );
 }

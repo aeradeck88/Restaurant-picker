@@ -3,9 +3,10 @@ import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, TextInput, View } from 'react-native';
 
+import { AdBanner } from '@/components/ad-banner';
 import { PlaceCard } from '@/components/place-card';
 import { ThemedText } from '@/components/themed-text';
-import { Button, Chip, Empty, KIND_OPTIONS, Row, Screen, Segmented, Title } from '@/components/ui';
+import { Button, Chip, Empty, GoogleCredit, KIND_OPTIONS, Row, Screen, Segmented, Title } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { CATEGORIES } from '@/lib/activities';
@@ -123,19 +124,25 @@ export default function Explore() {
             {(['distance', 'rating', 'name'] as Sort[]).map((s) => (
               <Chip key={s} label={s[0].toUpperCase() + s.slice(1)} selected={sort === s} onPress={() => setSort(s)} />
             ))}
+            <Chip label="Map" icon="map" onPress={() => router.push({ pathname: '/map', params: { kind } })} />
           </Row>
           {sorted.length ? (
-            sorted.map((r) => (
-              <PlaceCard
-                key={r.id}
-                r={r}
-                kind={kind}
-                origin={d.area ? null : d.origin}
-                tags={d.tags}
-                visitedCount={visitCounts.get(r.id)}
-                favorite={d.favorites.has(r.id)}
-              />
-            ))
+            <>
+              {sorted.map((r, i) => (
+                <View key={r.id} style={{ gap: Spacing.three }}>
+                  <PlaceCard
+                    r={r}
+                    kind={kind}
+                    origin={d.area ? null : d.origin}
+                    tags={d.tags}
+                    visitedCount={visitCounts.get(r.id)}
+                    favorite={d.favorites.has(r.id)}
+                  />
+                  {i === 4 ? <AdBanner /> : null}
+                </View>
+              ))}
+              <GoogleCredit />
+            </>
           ) : (
             <Empty mo="shrugging" title="Nothing matches" body="Loosen a filter or raise the budget. Even Mo can’t pick from nothing." />
           )}

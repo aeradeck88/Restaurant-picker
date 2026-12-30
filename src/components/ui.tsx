@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import type { ComponentProps, ReactNode } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View, type ViewStyle } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, TextInput, View, type ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Display, Spacing } from '@/constants/theme';
@@ -280,3 +280,42 @@ export const KIND_OPTIONS = [
   { value: 'food' as const, label: 'Food', icon: 'restaurant' as IconName },
   { value: 'fun' as const, label: 'Fun', icon: 'sparkles' as IconName },
 ];
+
+/** Standard text input. */
+export function Field({ style, multiline, ...props }: ComponentProps<typeof TextInput>) {
+  const t = useTheme();
+  return (
+    <TextInput
+      placeholderTextColor={t.textSecondary}
+      multiline={multiline}
+      {...props}
+      style={[
+        {
+          borderWidth: 1,
+          borderColor: t.border,
+          backgroundColor: t.backgroundElement,
+          color: t.text,
+          borderRadius: 14,
+          paddingHorizontal: Spacing.three,
+          paddingVertical: 12,
+          fontSize: 16,
+        },
+        multiline && { minHeight: 120, textAlignVertical: 'top' },
+        style,
+      ]}
+    />
+  );
+}
+
+/** Google requires credit when its data is shown without a Google map. */
+export function GoogleCredit({ extra }: { extra?: { name: string; uri: string }[] }) {
+  const t = useTheme();
+  return (
+    <View style={{ alignItems: 'center', gap: 2, paddingVertical: 4 }} accessibilityLabel="Place data from Google Maps">
+      <ThemedText type="small" style={{ color: t.textSecondary, fontSize: 12 }}>
+        Place info from <ThemedText type="small" style={{ fontWeight: '700', fontSize: 12, color: t.textSecondary }}>Google Maps</ThemedText>
+        {extra?.length ? ` · ${extra.map((e) => e.name).filter(Boolean).join(', ')}` : ''}
+      </ThemedText>
+    </View>
+  );
+}

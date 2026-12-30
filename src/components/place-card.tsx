@@ -32,7 +32,8 @@ export function PlaceCard({
   const info = kind === 'fun' ? activityInfo(r) : null;
   const what = info ? info.label : cuisineLabel(mainCuisine(r.types, r.primaryType));
   const price = kind === 'fun' ? costLabel(r, 'fun') : priceLabel(r.priceLevel);
-  const meta = [what, price, miles != null ? `${miles.toFixed(1)} mi` : null].filter(Boolean).join(' · ');
+  const when = r.event ? eventWhen(r.event) : null;
+  const meta = [when, what, price, miles != null ? `${miles.toFixed(1)} mi` : null].filter(Boolean).join(' · ');
 
   return (
     <Card
@@ -61,12 +62,22 @@ export function PlaceCard({
       </Row>
       <Row wrap gap={6}>
         {r.openNow === true ? <Badge label="Open" tone="good" /> : r.openNow === false ? <Badge label="Closed" /> : null}
-        {visitedCount ? <Badge label={`Been ${visitedCount}×`} tone="accent" /> : <Badge label="New to you" />}
-        {info ? <Badge label={info.setting === 'indoor' ? 'Indoor' : info.setting === 'outdoor' ? 'Outdoor' : 'In & out'} /> : null}
+        {r.event ? <Badge label={r.event.venue ?? 'Event'} tone="accent" /> : visitedCount ? <Badge label={`Been ${visitedCount}×`} tone="accent" /> : <Badge label="New to you" />}
+        {info && !r.event ? <Badge label={info.setting === 'indoor' ? 'Indoor' : info.setting === 'outdoor' ? 'Outdoor' : 'In & out'} /> : null}
         {kind === 'food' && r.delivery ? <Badge label="Delivers" /> : null}
         {kind === 'food' && tags && tagYes(tags, r.id, 'doordash') ? <Badge label="DoorDash" /> : null}
         {kind === 'food' && r.vegetarian ? <Badge label="Veg options" /> : null}
       </Row>
     </Card>
   );
+}
+
+/** "Fri 7:30 PM" in the venue's local time. */
+export function eventWhen(e: NonNullable<Restaurant['event']>): string | null {
+  if (!e.localDate) return null;
+  const [y, m, d] = e.localDate.split('-').map(Number);
+  const [hh, mm] = (e.localTime ?? '').split(':').map(Number);
+  const dt = new Date(y, m - 1, d, hh || 0, mm || 0);
+  const day = dt.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
+  return e.localTime ? `${day} ${dt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : day;
 }

@@ -15,7 +15,7 @@ export async function searchRestaurants(params: {
   const { data, error } = await supabase.functions.invoke('places', {
     body: { action: 'search', ...params },
   });
-  if (error) throw error;
+  if (error) throw new Error(await functionError(error));
   if (data?.error) throw new Error(data.error);
   return data.restaurants as Restaurant[];
 }
@@ -35,10 +35,34 @@ export async function searchActivities(params: {
       groups: groups.map((g) => ({ id: g.id, types: g.types, queries: g.queries ?? [] })),
     },
   });
-  if (error) throw error;
+  if (error) throw new Error(await functionError(error));
   if (data?.error) throw new Error(data.error);
   if (!Array.isArray(data?.activities)) throw new Error('Update the places function in Supabase (activities not supported yet).');
   return data;
+}
+
+/** Concerts, games and shows nearby (Ticketmaster). Empty when the server has no events key. */
+export async function searchEvents(params: { lat?: number; lng?: number; radiusMeters?: number; area?: string; days: number }): Promise<Restaurant[]> {
+  const { days, ...rest } = params;
+  const from = new Date();
+  const { data, error } = await supabase.functions.invoke('places', {
+    body: { action: 'events', ...rest, from: from.toISOString(), to: new Date(from.getTime() + days * 86_400_000).toISOString() },
+  });
+  if (error || data?.error || !Array.isArray(data?.events)) return [];
+  return data.events as Restaurant[];
+}
+
+/** Turn supabase-js function errors into the server's own message (e.g. the daily limit). */
+export async function functionError(e: unknown): Promise<string> {
+  // FunctionsHttpError carries the Response in .context
+  const ctx = (e as { context?: Response })?.context;
+  if (ctx && typeof ctx.json === 'function') {
+    try {
+      const body = await ctx.clone().json();
+      if (body?.error) return body.error;
+    } catch {}
+  }
+  return e instanceof Error ? e.message : String(e);
 }
 
 /** Food vs fun for a stored visit or place, from its Google types. */
@@ -194,14 +218,32 @@ export async function fetchMyTags(placeId: string): Promise<Partial<Record<Commu
 export async function fetchProfile() {
   const { data: u } = await supabase.auth.getUser();
   if (!u.user) return null;
-  const { data, error } = await supabase.from('profiles').select('*').eq('id', u.user.id).single();
+  const { data, error } = await supabase.from('profiles').select('id, display_name, dietary, liked_cuisines, liked_activities, onboarded').eq('id', u.user.id).single();
   if (error) throw error;
-  return data as { id: string; display_name: string | null; dietary: string[] };
+  return data as Profile;
 }
 
-export async function updateProfile(patch: { display_name?: string; dietary?: string[] }) {
+export type Profile = {
+  id: string;
+  display_name: string | null;
+  dietary: string[];
+  liked_cuisines?: string[];
+  liked_activities?: string[];
+  onboarded?: boolean;
+};
+
+export async function updateProfile(patch: Partial<Omit<Profile, 'id'>>) {
   const { data: u } = await supabase.auth.getUser();
   if (!u.user) throw new Error('Not signed in');
   const { error } = await supabase.from('profiles').update(patch).eq('id', u.user.id);
   if (error) throw error;
+}
+
+// ───────────── account ─────────────
+
+/** Permanently deletes the signed-in user and everything they own (cascades in the database). */
+export async function deleteMyAccount() {
+  const { error } = await supabase.rpc('delete_my_account');
+  if (error) throw error;
+  await supabase.auth.signOut({ scope: 'local' });
 }

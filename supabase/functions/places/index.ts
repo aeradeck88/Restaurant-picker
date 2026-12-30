@@ -1,14 +1,39 @@
-// Supabase Edge Function: proxies Google Places API (New) so the API key stays server-side.
+// Supabase Edge Function: proxies Google Places API (New) and Ticketmaster so API keys stay server-side.
 // Deploy:  paste into Edge Functions → places (or `supabase functions deploy places`)
-// Secret:  GOOGLE_PLACES_API_KEY
+// Secrets: GOOGLE_PLACES_API_KEY (required), TICKETMASTER_API_KEY (optional, enables local events)
 //
 // POST body:
 //   { action: "search", lat, lng, radiusMeters?, area?, cuisineType?, maxPages? }      restaurants
 //   { action: "activities", lat?, lng?, area?, radiusMeters?, groups: [{ id, types[], queries[] }] }
+//   { action: "events", lat?, lng?, area?, radiusMeters?, from?, to? }                 concerts, shows, games
 //   { action: "photo", photoName, maxWidthPx? }
 
 const KEY = Deno.env.get('GOOGLE_PLACES_API_KEY') ?? '';
+const TM_KEY = Deno.env.get('TICKETMASTER_API_KEY') ?? '';
 const BASE = 'https://places.googleapis.com/v1';
+const SB_URL = Deno.env.get('SUPABASE_URL') ?? '';
+const SERVICE = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
+
+// Per-user daily limits: keep one person (or a bot) from running up the Google bill.
+const LIMITS: Record<string, number> = { search: 60, photo: 400, events: 60 };
+
+class LimitError extends Error {}
+
+async function checkLimit(req: Request, kind: string) {
+  if (!SB_URL || !SERVICE) return; // not running on Supabase (tests)
+  const auth = req.headers.get('Authorization') ?? '';
+  const who = await fetch(`${SB_URL}/auth/v1/user`, { headers: { Authorization: auth, apikey: SERVICE } });
+  const user = who.ok ? await who.json() : null;
+  if (!user?.id) throw new Error('Sign in required');
+  const res = await fetch(`${SB_URL}/rest/v1/rpc/bump_usage`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', apikey: SERVICE, Authorization: `Bearer ${SERVICE}` },
+    body: JSON.stringify({ uid: user.id, what: kind }),
+  });
+  if (!res.ok) return; // never block searches because the counter hiccuped
+  const n = Number(await res.json());
+  if (n > LIMITS[kind]) throw new LimitError(`Daily limit reached (${LIMITS[kind]} ${kind === 'photo' ? 'photos' : 'searches'}). Try again tomorrow.`);
+}
 
 const PLACE_FIELDS = [
   'id',
@@ -29,6 +54,8 @@ const PLACE_FIELDS = [
   'servesVegetarianFood',
   'googleMapsUri',
   'photos.name',
+  'photos.authorAttributions',
+  'attributions',
 ];
 const MASK = PLACE_FIELDS.map((f) => `places.${f}`).join(',');
 const MASK_PAGED = `${MASK},nextPageToken`;
@@ -91,6 +118,11 @@ function normalize(p: any, tag: string | null = null) {
     vegetarian: p.servesVegetarianFood ?? null,
     mapsUrl: p.googleMapsUri ?? null,
     photoName: p.photos?.[0]?.name ?? null,
+    // Google requires showing who took a photo, and any third-party data providers
+    // deno-lint-ignore no-explicit-any
+    photoCredits: (p.photos?.[0]?.authorAttributions ?? []).map((a: any) => ({ name: a.displayName ?? '', uri: a.uri ?? '' })),
+    // deno-lint-ignore no-explicit-any
+    attributions: (p.attributions ?? []).map((a: any) => ({ name: a.provider ?? '', uri: a.providerUri ?? '' })),
     tag,
   };
 }
@@ -229,6 +261,78 @@ async function searchActivities(body: {
   return { activities: dedupe(all), center, warnings };
 }
 
+// ───────────────────────── events (Ticketmaster) ─────────────────────────
+
+async function searchEvents(body: { lat?: number; lng?: number; area?: string; radiusMeters?: number; from?: string; to?: string }) {
+  if (!TM_KEY) return { events: [], enabled: false };
+  const area = body.area?.trim();
+  const center = area ? await geocode(area) : typeof body.lat === 'number' && typeof body.lng === 'number' ? { lat: body.lat, lng: body.lng } : null;
+  if (!center) throw new Error('lat/lng or area required');
+  const miles = Math.min(Math.max(Math.round((body.radiusMeters ?? 16000) / 1609.34), 1), 100);
+  const from = body.from ? new Date(body.from) : new Date();
+  const to = body.to ? new Date(body.to) : new Date(from.getTime() + 7 * 86_400_000);
+  const iso = (d: Date) => d.toISOString().replace(/\.\d{3}Z$/, 'Z');
+  const qs = new URLSearchParams({
+    apikey: TM_KEY,
+    latlong: `${center.lat},${center.lng}`,
+    radius: String(miles),
+    unit: 'miles',
+    startDateTime: iso(from),
+    endDateTime: iso(to),
+    sort: 'date,asc',
+    size: '50',
+  });
+  const res = await fetch(`https://app.ticketmaster.com/discovery/v2/events.json?${qs}`);
+  if (!res.ok) throw new Error(`Events ${res.status}`);
+  const data = await res.json();
+  // deno-lint-ignore no-explicit-any
+  const events = (data._embedded?.events ?? []).map((e: any) => {
+    const v = e._embedded?.venues?.[0];
+    const seg = e.classifications?.[0]?.segment?.name ?? 'Event';
+    const genre = e.classifications?.[0]?.genre?.name;
+    const price = e.priceRanges?.[0];
+    // deno-lint-ignore no-explicit-any
+    const img = (e.images ?? []).sort((a: any, b: any) => (b.width ?? 0) - (a.width ?? 0))[0]?.url ?? null;
+    return {
+      id: `tm_${e.id}`,
+      name: e.name,
+      address: [v?.name, v?.address?.line1, v?.city?.name].filter(Boolean).join(', '),
+      lat: v?.location ? Number(v.location.latitude) : null,
+      lng: v?.location ? Number(v.location.longitude) : null,
+      primaryType: 'event',
+      types: ['event', seg.toLowerCase()],
+      priceLevel: null,
+      priceMin: price?.min ?? null,
+      priceMax: price?.max ?? null,
+      rating: null,
+      ratingCount: 0,
+      openNow: null,
+      periods: null,
+      delivery: null,
+      takeout: null,
+      dineIn: null,
+      vegetarian: null,
+      mapsUrl: null,
+      photoName: null,
+      photoCredits: [],
+      attributions: [],
+      tag: null,
+      group: 'events',
+      event: {
+        startsAt: e.dates?.start?.dateTime ?? null,
+        localDate: e.dates?.start?.localDate ?? null,
+        localTime: e.dates?.start?.localTime ?? null,
+        url: e.url ?? null,
+        image: img,
+        segment: seg,
+        genre: genre && genre !== 'Undefined' ? genre : null,
+        venue: v?.name ?? null,
+      },
+    };
+  });
+  return { events, enabled: true };
+}
+
 // ───────────────────────── photos ─────────────────────────
 
 async function photo(photoName: string, maxWidthPx = 800) {
@@ -245,10 +349,19 @@ Deno.serve(async (req) => {
   if (!KEY) return json({ error: 'GOOGLE_PLACES_API_KEY not set' }, 500);
   try {
     const body = await req.json();
-    if (body.action === 'photo') return json(await photo(body.photoName, body.maxWidthPx));
+    if (body.action === 'photo') {
+      await checkLimit(req, 'photo');
+      return json(await photo(body.photoName, body.maxWidthPx));
+    }
+    if (body.action === 'events') {
+      await checkLimit(req, 'events');
+      return json(await searchEvents(body));
+    }
+    await checkLimit(req, 'search');
     if (body.action === 'activities') return json(await searchActivities(body));
     return json({ restaurants: await searchRestaurants(body) });
   } catch (e) {
-    return json({ error: e instanceof Error ? e.message : String(e) }, 400);
+    const limited = e instanceof LimitError;
+    return json({ error: e instanceof Error ? e.message : String(e), limited }, limited ? 429 : 400);
   }
 });

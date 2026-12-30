@@ -66,8 +66,10 @@ export type TasteProfile = {
   hasHistory: boolean;
 };
 
-export function buildTasteProfile(history: PlaceHistory[]): TasteProfile {
+export function buildTasteProfile(history: PlaceHistory[], seed: string[] = []): TasteProfile {
   const cuisine: Record<string, number> = {};
+  // answers from the first-run taste quiz count like one good visit each
+  for (const k of seed) cuisine[k] = (cuisine[k] ?? 0) + 1;
   let priceSum = 0;
   let priceW = 0;
   for (const h of history) {
@@ -85,7 +87,7 @@ export function buildTasteProfile(history: PlaceHistory[]): TasteProfile {
   }
   const max = Math.max(0, ...Object.values(cuisine));
   if (max > 0) for (const k of Object.keys(cuisine)) cuisine[k] = Math.max(cuisine[k] / max, -1);
-  return { cuisine, pricePref: priceW ? priceSum / priceW : null, hasHistory: history.length > 0 };
+  return { cuisine, pricePref: priceW ? priceSum / priceW : null, hasHistory: history.length > 0 || seed.length > 0 };
 }
 
 export function discoverScore(r: Restaurant, taste: TasteProfile, kind: Kind = 'food'): { score: number; why: string } {
@@ -125,6 +127,7 @@ export function pick(
   historyMatches: (h: PlaceHistory) => boolean = () => true,
   exclude: Set<string> = new Set(),
   kind: Kind = 'food',
+  seed: string[] = [],
 ): PickResult {
   const visited = new Set(history.map((h) => h.place_id));
   const pool = filtered.filter((r) => !exclude.has(r.id));
@@ -169,7 +172,7 @@ export function pick(
     case 'discover': {
       const fresh = pool.filter((r) => !visited.has(r.id));
       if (!fresh.length) return { pick: null, poolSize: 0, empty: 'Nothing new matches. Widen the filters or area.' };
-      const taste = buildTasteProfile(history);
+      const taste = buildTasteProfile(history, seed);
       const scored = fresh
         .map((r) => ({ r, ...discoverScore(r, taste, kind) }))
         .sort((a, b) => b.score - a.score)

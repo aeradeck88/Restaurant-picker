@@ -11,7 +11,19 @@ export type Session = {
   candidates: Restaurant[];
   winner: (Restaurant & { reason?: string }) | null;
   created_at: string;
+  kind?: 'vote' | 'random' | 'plan';
+  plan?: SharedPlan | null;
 };
+
+/** A date plan sent to a group to approve or swap. */
+export type SharedPlan = {
+  steps: { role: 'dinner' | 'activity'; place: Restaurant; start: string; end: string; perPerson: number }[];
+  total: number;
+  people: number;
+  miles: number | null;
+};
+export type PlanChoice = 'approve' | 'swap_dinner' | 'swap_activity';
+export const PLAN_CHOICES: PlanChoice[] = ['approve', 'swap_dinner', 'swap_activity'];
 export type Vote = { session_id: string; user_id: string; place_id: string; vote: 1 | -1 };
 
 export async function myGroups(): Promise<Group[]> {
@@ -73,6 +85,30 @@ export async function startSession(groupId: string, candidates: Restaurant[]): P
     .single();
   if (error) throw error;
   return data as Session;
+}
+
+export async function startPlanSession(groupId: string, plan: SharedPlan): Promise<Session> {
+  const { data, error } = await supabase
+    .from('group_sessions')
+    .insert({ group_id: groupId, candidates: [], kind: 'plan', plan })
+    .select()
+    .single();
+  if (error) throw error;
+  return data as Session;
+}
+
+/** One answer per person: approve, or ask to swap one half. */
+export async function choosePlan(sessionId: string, userId: string, choice: PlanChoice) {
+  const { error: delErr } = await supabase.from('group_votes').delete().match({ session_id: sessionId, user_id: userId });
+  if (delErr) throw delErr;
+  const { error } = await supabase.from('group_votes').insert({ session_id: sessionId, place_id: choice, vote: 1 });
+  if (error) throw error;
+}
+
+/** The group's creator removes someone (they can rejoin only with the code, so rotate it if needed). */
+export async function removeMember(groupId: string, userId: string) {
+  const { error } = await supabase.from('group_members').delete().match({ group_id: groupId, user_id: userId });
+  if (error) throw error;
 }
 
 export async function sessionVotes(sessionId: string): Promise<Vote[]> {

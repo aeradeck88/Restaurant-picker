@@ -10,7 +10,7 @@ const FOODISH = (t: string) => t === 'restaurant' || t === 'food' || t === 'bar'
 
 export function costPerPerson(p: Place, kind: Kind): Cost {
   // an activity inside a restaurant/bar: Google's price range is the menu, not the activity
-  const menuPrice = kind === 'fun' && p.group !== 'nightlife' && p.types.some(FOODISH);
+  const menuPrice = kind === 'fun' && !p.event && p.group !== 'nightlife' && p.types.some(FOODISH);
   if (!menuPrice && (p.priceMin != null || p.priceMax != null)) {
     const lo = p.priceMin ?? p.priceMax!;
     const hi = p.priceMax ?? lo;

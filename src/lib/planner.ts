@@ -96,7 +96,8 @@ export function planDate(req: PlanRequest): PlanResult {
   const visited = new Map(req.history.map((h) => [h.place_id, h]));
 
   const dinners = req.lock?.dinner ? [req.lock.dinner] : req.food.filter((r) => (r.rating ?? 4) >= 3.5);
-  const acts = req.lock?.activity ? [req.lock.activity] : req.fun;
+  // ticketed events have fixed start times, so they're picked from Explore, not auto-planned
+  const acts = req.lock?.activity ? [req.lock.activity] : req.fun.filter((r) => !r.event);
   if (!dinners.length) return { plan: null, error: 'No restaurants match. Search food or loosen your Food filters.', considered: 0 };
   if (!acts.length) return { plan: null, error: 'No activities match. Search fun or loosen your Fun filters.', considered: 0 };
 

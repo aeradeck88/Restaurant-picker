@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, Pressable, Share, View } from 'react-native';
 
 import { Mo } from '@/components/mo';
+import { PlanSummary } from '@/components/plan-summary';
 import { ThemedText } from '@/components/themed-text';
 import { Badge, Button, Card, Empty, KIND_OPTIONS, Row, Screen, Section, Segmented } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
@@ -15,7 +16,10 @@ import { costLabel } from '@/lib/cost';
 import { cuisineLabel, mainCuisine, priceLabel } from '@/lib/cuisines';
 import {
   castVote,
+  choosePlan,
   decideSession,
+  PLAN_CHOICES,
+  removeMember,
   getGroup,
   groupMembers,
   latestSession,
@@ -27,6 +31,7 @@ import {
   tally,
   type Group,
   type Member,
+  type PlanChoice,
   type Session,
   type Vote,
 } from '@/lib/groups';
@@ -123,8 +128,49 @@ export default function GroupScreen() {
     }
   }
 
+  async function pickPlan(choice: PlanChoice) {
+    if (!session || !userId) return;
+    setVotes((cur) => [...cur.filter((x) => x.user_id !== userId), { session_id: session.id, user_id: userId, place_id: choice, vote: 1 }]);
+    try {
+      await choosePlan(session.id, userId, choice);
+    } catch (e) {
+      Alert.alert('Could not answer', String(e));
+      load();
+    }
+  }
+
+  function memberActions(m: Member) {
+    if (m.user_id === userId || !group) return;
+    const name = m.display_name || 'this person';
+    const owner = group.created_by === userId;
+    Alert.alert(name, undefined, [
+      ...(owner
+        ? [
+            {
+              text: 'Remove from group',
+              style: 'destructive' as const,
+              onPress: () => removeMember(id, m.user_id).then(load).catch((e) => Alert.alert('Could not remove', String(e))),
+            },
+          ]
+        : []),
+      { text: 'Report', onPress: () => router.push({ pathname: '/report', params: { type: 'user', id: m.user_id, name } }) },
+      { text: 'Cancel', style: 'cancel' as const },
+    ]);
+  }
+
   async function decide() {
     if (!session) return;
+    if (session.kind === 'plan' && session.plan) {
+      const approve = votes.filter((v) => v.place_id === 'approve').length;
+      setBusy(true);
+      try {
+        await decideSession(session.id, { ...session.plan.steps[0].place, reason: `Plan approved by ${approve}` });
+        await load();
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
     const w = pickWinner(session.candidates, votes);
     if (!w) return;
     setBusy(true);
@@ -143,8 +189,12 @@ export default function GroupScreen() {
 
   if (!group) return <Empty icon="hourglass-outline" title="Loading…" />;
 
-  const voting = session?.status === 'voting';
-  const winner = session?.status === 'decided' ? session.winner : null;
+  const isPlan = session?.kind === 'plan' && !!session.plan;
+  const voting = session?.status === 'voting' && !isPlan;
+  const planOpen = isPlan && session?.status === 'voting';
+  const winner = session?.status === 'decided' && !isPlan ? session.winner : null;
+  const myChoice = votes.find((v) => v.user_id === userId)?.place_id as PlanChoice | undefined;
+  const choiceLabel: Record<PlanChoice, string> = { approve: 'Looks good', swap_dinner: 'Swap dinner', swap_activity: 'Swap the fun part' };
 
   return (
     <>
@@ -173,11 +223,12 @@ export default function GroupScreen() {
         <Section title={`Members (${members.length})`}>
           <Row wrap gap={6}>
             {members.map((m) => (
-              <Badge
-                key={m.user_id}
-                label={`${m.display_name || 'Someone'}${m.user_id === userId ? ' (you)' : ''}${voting && votedUsers.has(m.user_id) ? ' ✓' : ''}`}
-                tone={voting && votedUsers.has(m.user_id) ? 'good' : 'neutral'}
-              />
+              <Pressable key={m.user_id} onPress={() => memberActions(m)} disabled={m.user_id === userId}>
+                <Badge
+                  label={`${m.display_name || 'Someone'}${m.user_id === userId ? ' (you)' : ''}${voting && votedUsers.has(m.user_id) ? ' ✓' : ''}`}
+                  tone={voting && votedUsers.has(m.user_id) ? 'good' : 'neutral'}
+                />
+              </Pressable>
             ))}
           </Row>
         </Section>
@@ -207,6 +258,31 @@ export default function GroupScreen() {
               />
               <Button label="Details" variant="secondary" onPress={() => openPlace(winner)} />
             </Row>
+          </Card>
+        ) : null}
+
+        {isPlan && session?.plan ? (
+          <Card style={{ borderColor: t.accent, borderWidth: 2, gap: Spacing.three }}>
+            <ThemedText type="small" style={{ color: t.accentInk, fontWeight: '700' }}>
+              {planOpen ? `${members.find((m) => m.user_id === session.created_by)?.display_name || 'Someone'} sent a date plan` : session.winner?.reason ?? 'Plan approved'}
+            </ThemedText>
+            <PlanSummary plan={session.plan} />
+            {planOpen ? (
+              <>
+                <Row wrap gap={6}>
+                  {PLAN_CHOICES.map((c) => (
+                    <Button
+                      key={c}
+                      label={`${choiceLabel[c]} (${votes.filter((v) => v.place_id === c).length})`}
+                      variant={myChoice === c ? 'primary' : 'secondary'}
+                      style={{ flexGrow: 1 }}
+                      onPress={() => pickPlan(c)}
+                    />
+                  ))}
+                </Row>
+                {session.created_by === userId ? <Button label="Lock it in" icon="lock-closed" onPress={decide} loading={busy} /> : null}
+              </>
+            ) : null}
           </Card>
         ) : null}
 
@@ -240,7 +316,7 @@ export default function GroupScreen() {
             })}
             <Button label="Decide now" icon="trophy" onPress={decide} loading={busy} />
           </Section>
-        ) : (
+        ) : planOpen ? null : (
           <Section title="Pick together">
             <Segmented value={kind} options={KIND_OPTIONS} onChange={setKind} />
             <ThemedText type="small" themeColor="textSecondary">
@@ -251,6 +327,14 @@ export default function GroupScreen() {
           </Section>
         )}
 
+        {group.created_by !== userId ? (
+          <Button
+            label="Report group"
+            icon="flag-outline"
+            variant="ghost"
+            onPress={() => router.push({ pathname: '/report', params: { type: 'group', id: group.id, name: group.name } })}
+          />
+        ) : null}
         <Button
           label="Leave group"
           variant="danger"

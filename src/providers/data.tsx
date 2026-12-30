@@ -10,8 +10,11 @@ import {
   historyKind,
   rollUpHistory,
   searchActivities,
+  searchEvents,
   searchRestaurants,
+  type Profile,
 } from '@/lib/api';
+import { PLUS } from '@/lib/config';
 import { applyFilters, applyFunFilters } from '@/lib/filters';
 import { remember } from '@/lib/place-cache';
 import {
@@ -27,6 +30,17 @@ import {
   type Visit,
 } from '@/lib/types';
 import { useAuth } from './auth';
+import { usePlus } from './plus';
+
+// In-session result cache. Google's terms don't allow storing Places results on the device or server,
+// so this lives in memory only and is thrown away after 30 minutes or when the app closes.
+const RESULT_TTL = 30 * 60_000;
+const resultCache = new Map<string, { at: number; list: Restaurant[] }>();
+function cached(key: string): Restaurant[] | null {
+  const hit = resultCache.get(key);
+  if (!hit || Date.now() - hit.at > RESULT_TTL) return null;
+  return hit.list;
+}
 
 export type Origin = { lat: number; lng: number } | null;
 
@@ -69,6 +83,12 @@ type DataState = {
   historyFor: (kind: Kind) => PlaceHistory[];
   favorites: Set<string>;
   refreshHistory: () => Promise<void>;
+  // profile + taste quiz
+  profile: Profile | null;
+  profileLoaded: boolean;
+  setProfile: (p: Profile) => void;
+  /** taste-quiz answers to seed "New, but my style" */
+  tasteSeed: (kind: Kind) => string[];
 };
 
 const DataContext = createContext<DataState | null>(null);
@@ -77,6 +97,9 @@ const err = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export function DataProvider({ children }: { children: ReactNode }) {
   const { userId } = useAuth();
+  const { isPlus } = usePlus();
+  const [profile, setProfile] = useState<Profile | null>(null);
+  const [profileLoaded, setProfileLoaded] = useState(false);
   const [origin, setOrigin] = useState<Origin>(null);
   const [area, setArea] = useState('');
   const [radiusMiles, setRadiusMiles] = useState(5);
@@ -108,11 +131,18 @@ export function DataProvider({ children }: { children: ReactNode }) {
       refreshHistory().catch(() => {});
       // start each session with the user's default dietary filters
       fetchProfile()
-        .then((p) => p?.dietary?.length && setFilters((f) => ({ ...f, dietary: p.dietary as Filters['dietary'] })))
-        .catch(() => {});
+        .then((p) => {
+          setProfile(p);
+          if (p?.dietary?.length) setFilters((f) => ({ ...f, dietary: p.dietary as Filters['dietary'] }));
+        })
+        .catch(() => {})
+        .finally(() => setProfileLoaded(true));
     } else {
       setVisits([]);
       setFavorites(new Set());
+      setProfile(null);
+      setProfileLoaded(false);
+      resultCache.clear();
     }
   }, [userId, refreshHistory]);
 
@@ -157,13 +187,19 @@ export function DataProvider({ children }: { children: ReactNode }) {
         const { here, typed, key } = await resolveWhere(opts?.useGps);
         // a single cuisine can be searched server-side; otherwise fetch broad and filter locally
         const cuisines = (opts?.filters ?? filters).cuisines;
-        const list = await searchRestaurants({
-          lat: here?.lat,
-          lng: here?.lng,
-          radiusMeters: Math.round(radiusMiles * 1609.34),
-          area: typed || undefined,
-          cuisineType: cuisines.length === 1 ? cuisines[0] : undefined,
-        });
+        const cuisineType = cuisines.length === 1 ? cuisines[0] : undefined;
+        const cacheKey = `food|${key}|${cuisineType ?? ''}`;
+        const hit = cached(cacheKey);
+        const list =
+          hit ??
+          (await searchRestaurants({
+            lat: here?.lat,
+            lng: here?.lng,
+            radiusMeters: Math.round(radiusMiles * 1609.34),
+            area: typed || undefined,
+            cuisineType,
+          }));
+        if (!hit) resultCache.set(cacheKey, { at: Date.now(), list });
         remember(...list);
         setResults(list);
         setSearchedKey((s) => ({ ...s, food: key }));
@@ -183,25 +219,31 @@ export function DataProvider({ children }: { children: ReactNode }) {
       setSearchError((s) => ({ ...s, fun: null }));
       try {
         const { here, typed, key } = await resolveWhere(opts?.useGps);
-        const res = await searchActivities({
-          lat: here?.lat,
-          lng: here?.lng,
-          radiusMeters: Math.round(radiusMiles * 1609.34),
-          area: typed || undefined,
-          groups: groupsToSearch(opts?.funFilters ?? funFilters),
-        });
-        const real = res.activities.map(normalizeActivity).filter(isRealActivity);
+        const ff = opts?.funFilters ?? funFilters;
+        const groups = groupsToSearch(ff);
+        const wantEvents = !ff.categories.length || ff.categories.includes('events');
+        const cacheKey = `fun|${key}|${groups.map((g) => g.id).join(',')}|${wantEvents ? (isPlus ? 'ev30' : 'ev7') : ''}`;
+        const where = { lat: here?.lat, lng: here?.lng, radiusMeters: Math.round(radiusMiles * 1609.34), area: typed || undefined };
+        let real = cached(cacheKey);
+        if (!real) {
+          const [res, events] = await Promise.all([
+            groups.length ? searchActivities({ ...where, groups }) : Promise.resolve({ activities: [], center: null, warnings: [] as string[] }),
+            wantEvents ? searchEvents({ ...where, days: isPlus ? PLUS.plusEventDays : PLUS.freeEventDays }) : Promise.resolve([]),
+          ]);
+          real = [...res.activities.map(normalizeActivity).filter(isRealActivity), ...events];
+          if (__DEV__ && res.warnings?.length) console.warn('activity search warnings', res.warnings);
+          resultCache.set(cacheKey, { at: Date.now(), list: real });
+        }
         remember(...real);
         setFunResults(real);
         setSearchedKey((s) => ({ ...s, fun: key }));
-        if (__DEV__ && res.warnings?.length) console.warn('activity search warnings', res.warnings);
       } catch (e) {
         setSearchError((s) => ({ ...s, fun: err(e) }));
       } finally {
         setSearching((s) => ({ ...s, fun: false }));
       }
     },
-    [resolveWhere, radiusMiles, funFilters],
+    [resolveWhere, radiusMiles, funFilters, isPlus],
   );
 
   const filtered = useMemo(() => applyFilters(results, filters, tags, party), [results, filters, tags, party]);
@@ -212,6 +254,10 @@ export function DataProvider({ children }: { children: ReactNode }) {
     [history],
   );
   const historyFor = useCallback((k: Kind) => byKind[k], [byKind]);
+  const tasteSeed = useCallback(
+    (k: Kind) => (k === 'food' ? profile?.liked_cuisines : profile?.liked_activities) ?? [],
+    [profile],
+  );
 
   const value: DataState = {
     origin,
@@ -242,6 +288,10 @@ export function DataProvider({ children }: { children: ReactNode }) {
     historyFor,
     favorites,
     refreshHistory,
+    profile,
+    profileLoaded,
+    setProfile,
+    tasteSeed,
   };
 
   return <DataContext.Provider value={value}>{children}</DataContext.Provider>;

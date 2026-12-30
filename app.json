@@ -11,7 +11,8 @@
       "icon": "./assets/images/icon.png",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
-      }
+      },
+      "bundleIdentifier": "com.squirrelsnest.eenymeeny"
     },
     "android": {
       "adaptiveIcon": {
@@ -19,7 +20,13 @@
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "package": "com.squirrelsnest.eenymeeny",
+      "permissions": [
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION",
+        "POST_NOTIFICATIONS"
+      ]
     },
     "web": {
       "output": "single",
@@ -44,6 +51,28 @@
         "expo-location",
         {
           "locationWhenInUsePermission": "Eeny Meeny uses your location to find restaurants and things to do near you."
+        }
+      ],
+      "expo-sharing",
+      [
+        "expo-tracking-transparency",
+        {
+          "userTrackingPermission": "Lets Eeny Meeny show ads that fit you better. Saying no still keeps the app free."
+        }
+      ],
+      [
+        "react-native-google-mobile-ads",
+        {
+          "androidAppId": "ca-app-pub-3940256099942544~3347511713",
+          "iosAppId": "ca-app-pub-3940256099942544~1458002511",
+          "delayAppMeasurementInit": true
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/images/android-icon-monochrome.png",
+          "color": "#EA6C26"
         }
       ]
     ],

@@ -47,6 +47,13 @@ export const CATEGORIES: Category[] = [
     queries: ['climbing gym', 'trampoline park'],
   },
   {
+    // ticketed events come from Ticketmaster, not Places (see searchEvents)
+    id: 'events',
+    label: 'Events',
+    icon: 'ticket',
+    types: [],
+  },
+  {
     id: 'nightlife',
     label: 'Drinks & nightlife',
     icon: 'wine',
@@ -182,6 +189,13 @@ export const RULE_OUTS: { id: RuleOut; label: string }[] = [
 
 /** Best catalog entry for a place: the query that found it, then its primary type, then any type. */
 export function activityInfo(p: Place): Info & { key: string } {
+  if (p.event) {
+    const seg = p.event.segment;
+    const tags: RuleOut[] = seg === 'Sports' ? [] : seg === 'Music' ? ['drinking'] : [];
+    if (/family|kids/i.test(`${seg} ${p.event.genre ?? ''}`)) tags.push('kids');
+    const cost = p.priceMin != null ? Math.round((p.priceMin + (p.priceMax ?? p.priceMin)) / 2) : seg === 'Sports' ? 45 : 50;
+    return { key: 'event', label: p.event.genre ?? (seg === 'Arts & Theatre' ? 'Show' : seg), cost, setting: 'mixed', minutes: 150, tags };
+  }
   for (const k of [p.tag, p.primaryType, ...p.types]) {
     if (k && INFO[k]) return { ...INFO[k], key: k };
   }
@@ -189,12 +203,13 @@ export function activityInfo(p: Place): Info & { key: string } {
 }
 
 export function activityLabel(key: string | null | undefined): string | null {
+  if (key === 'event') return 'Event';
   return key && INFO[key] ? INFO[key].label : null;
 }
 
 /** Groups to send to the server for a set of fun filters. */
 export function groupsToSearch(f: FunFilters): Category[] {
-  let list = f.categories.length ? CATEGORIES.filter((c) => f.categories.includes(c.id)) : CATEGORIES;
+  let list = (f.categories.length ? CATEGORIES.filter((c) => f.categories.includes(c.id)) : CATEGORIES).filter((c) => c.types.length || c.queries?.length);
   // skip whole groups the rule-outs would empty anyway (saves API calls)
   if (f.ruleOut.includes('drinking') && !f.categories.includes('nightlife')) list = list.filter((c) => c.id !== 'nightlife');
   if (f.setting === 'indoor' && !f.categories.length) list = list.filter((c) => c.id !== 'outdoors');

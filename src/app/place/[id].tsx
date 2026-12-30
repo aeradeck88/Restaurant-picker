@@ -1,15 +1,19 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
 import * as Linking from 'expo-linking';
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, View } from 'react-native';
+import { Alert, Pressable, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
-import { Badge, Button, Card, Chip, Empty, Row, Screen, Section, Stars } from '@/components/ui';
+import { eventWhen } from '@/components/place-card';
+import { Badge, Button, Card, Chip, Empty, GoogleCredit, Row, Screen, Section, Stars } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { activityInfo } from '@/lib/activities';
+import { offersFor } from '@/lib/affiliate';
+import { setInviteDraft } from '@/lib/draft';
+import { remindToRate } from '@/lib/notify';
 import { fetchMyTags, getPhotoUri, historyKind, kindOf, logVisit, setFavorite, voteTag } from '@/lib/api';
 import { costLabel } from '@/lib/cost';
 import { cuisineLabel, DIET_LABELS, mainCuisine, priceLabel } from '@/lib/cuisines';
@@ -37,7 +41,8 @@ export default function PlaceScreen() {
   const [rating, setRating] = useState<number | null>(null);
 
   useEffect(() => {
-    if (r?.photoName) getPhotoUri(r.photoName).then(setPhoto);
+    if (r?.event?.image) setPhoto(r.event.image);
+    else if (r?.photoName) getPhotoUri(r.photoName).then(setPhoto);
     fetchMyTags(id).then(setMyTags).catch(() => {});
   }, [id, r?.photoName]);
 
@@ -63,8 +68,9 @@ export default function PlaceScreen() {
     try {
       await logVisit(r, rating, kind);
       await d.refreshHistory();
+      if (rating == null) remindToRate([r]).catch(() => {});
       setRating(null);
-      Alert.alert('Logged', `Added ${r.name} to your history.`);
+      Alert.alert('Logged', rating == null ? `Added ${r.name}. Mo will ask how it was tomorrow.` : `Added ${r.name} to your history.`);
     } catch (e) {
       Alert.alert('Could not log visit', String(e));
     } finally {
@@ -98,10 +104,26 @@ export default function PlaceScreen() {
         }}
       />
       <Screen underHeader>
-        {photo ? <Image source={{ uri: photo }} style={{ width: '100%', aspectRatio: 16 / 9, borderRadius: 16 }} contentFit="cover" /> : null}
+        {photo ? (
+          <View style={{ gap: 4 }}>
+            <Image source={{ uri: photo }} style={{ width: '100%', aspectRatio: 16 / 9, borderRadius: 16 }} contentFit="cover" />
+            {r.photoCredits?.length && !r.event ? (
+              <Pressable onPress={() => r.photoCredits![0].uri && Linking.openURL(r.photoCredits![0].uri)} accessibilityRole="link">
+                <ThemedText type="small" themeColor="textSecondary" style={{ fontSize: 12 }}>
+                  Photo: {r.photoCredits.map((c) => c.name).join(', ')}
+                </ThemedText>
+              </Pressable>
+            ) : null}
+          </View>
+        ) : null}
 
         <View style={{ gap: 4 }}>
           <ThemedText style={{ fontSize: 26, lineHeight: 32, fontWeight: '800' }}>{r.name}</ThemedText>
+          {r.event ? (
+            <ThemedText type="smallBold" style={{ color: t.accentInk }}>
+              {[eventWhen(r.event), r.event.venue].filter(Boolean).join(' · ')}
+            </ThemedText>
+          ) : null}
           <ThemedText themeColor="textSecondary">{meta}</ThemedText>
           {r.address ? (
             <ThemedText type="small" themeColor="textSecondary">
@@ -131,16 +153,14 @@ export default function PlaceScreen() {
             onPress={() => r.mapsUrl && Linking.openURL(r.mapsUrl)}
             disabled={!r.mapsUrl}
           />
-          {!isFun ? (
-            <Button
-              label="DoorDash"
-              icon="bicycle"
-              variant="secondary"
-              style={{ flex: 1 }}
-              onPress={() => Linking.openURL(`https://www.doordash.com/search/store/${encodeURIComponent(r.name)}/`)}
-            />
-          ) : null}
         </Row>
+        {offersFor(r, kind).length ? (
+          <Row wrap>
+            {offersFor(r, kind).map((o) => (
+              <Button key={o.id} label={o.label} icon={o.icon} variant={o.id === 'tickets' ? 'primary' : 'secondary'} style={{ flexGrow: 1 }} onPress={() => Linking.openURL(o.url)} />
+            ))}
+          </Row>
+        ) : null}
 
         <Card>
           <ThemedText type="smallBold">I went here</ThemedText>
@@ -190,6 +210,33 @@ export default function PlaceScreen() {
             ))}
           </Section>
         ) : null}
+        <Button
+          label="Invite friends"
+          icon="person-add"
+          variant="secondary"
+          onPress={() => {
+            setInviteDraft({
+              kind: r.event ? 'event' : 'place',
+              title: r.name.slice(0, 60),
+              payload: { place: r, placeKind: kind },
+              startsAt: r.event?.startsAt ? new Date(r.event.startsAt) : null,
+            });
+            router.push('/invite-new');
+          }}
+        />
+        <Button
+          label="Something wrong with this place?"
+          icon="flag-outline"
+          variant="ghost"
+          onPress={() => router.push({ pathname: '/report', params: { type: 'place', id: r.id, name: r.name } })}
+        />
+        {r.event ? (
+          <ThemedText type="small" themeColor="textSecondary" style={{ textAlign: 'center', fontSize: 12 }}>
+            Event info from Ticketmaster
+          </ThemedText>
+        ) : (
+          <GoogleCredit extra={r.attributions} />
+        )}
         <View style={{ height: Spacing.four }} />
       </Screen>
     </>

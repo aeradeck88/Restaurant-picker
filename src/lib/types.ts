@@ -32,6 +32,21 @@ export type Restaurant = {
   tag?: string | null;
   /** activities only: which category group it came from */
   group?: string | null;
+  /** Google requires showing these next to its photos and data */
+  photoCredits?: { name: string; uri: string }[];
+  attributions?: { name: string; uri: string }[];
+  /** ticketed events (Ticketmaster) only */
+  event?: EventInfo | null;
+};
+export type EventInfo = {
+  startsAt: string | null; // ISO, UTC
+  localDate: string | null; // YYYY-MM-DD at the venue
+  localTime: string | null; // HH:MM:SS at the venue
+  url: string | null;
+  image: string | null;
+  segment: string; // Music, Sports, Arts & Theatre, Family...
+  genre: string | null;
+  venue: string | null;
 };
 export type Place = Restaurant;
 

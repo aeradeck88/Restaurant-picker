@@ -2,10 +2,14 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
 import * as Linking from 'expo-linking';
 import { router } from 'expo-router';
+import * as Sharing from 'expo-sharing';
+import { captureRef } from 'react-native-view-shot';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Keyboard, Platform, Pressable, Share, Switch, TextInput, View } from 'react-native';
 
 import { BudgetPicker } from '@/components/budget-picker';
+import { DateTicket, type TicketRef } from '@/components/date-ticket';
+import { planTitle, sharePlan } from '@/components/plan-summary';
 import { Mo } from '@/components/mo';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Card, Chip, Empty, Row, Screen, Section, Segmented, Title } from '@/components/ui';
@@ -13,6 +17,9 @@ import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { activityInfo, RULE_OUTS } from '@/lib/activities';
 import { logVisit } from '@/lib/api';
+import { setInviteDraft } from '@/lib/draft';
+import { myGroups, startPlanSession, type Group } from '@/lib/groups';
+import { remindToRate } from '@/lib/notify';
 import { cuisineLabel, mainCuisine } from '@/lib/cuisines';
 import { remember } from '@/lib/place-cache';
 import { formatTime, planDate, planText, type Order, type Plan, type Step } from '@/lib/planner';
@@ -57,6 +64,8 @@ export default function DatePlanner() {
   const [wantPlan, setWantPlan] = useState<null | 'new' | 'dinner' | 'activity'>(null);
   const [logging, setLogging] = useState(false);
   const seen = useRef(new Set<string>());
+  const ticketRef = useRef<TicketRef>(null);
+  const [groups, setGroups] = useState<Group[] | null>(null);
 
   const start = useMemo(() => {
     const s = new Date(days[day].date.getTime() + minutes * 60_000);
@@ -122,11 +131,41 @@ export default function DatePlanner() {
       await logVisit(plan.dinner, null, 'food');
       await logVisit(plan.activity, null, 'fun');
       await d.refreshHistory();
-      Alert.alert('Have fun!', 'Both stops are in your history. Rate them after.');
+      remindToRate([plan.dinner, plan.activity], plan.steps[1].end).catch(() => {});
+      Alert.alert('Have fun!', 'Both stops are in your history. Mo will ask how it went the next morning.');
     } catch (e) {
       Alert.alert('Could not log it', String(e));
     } finally {
       setLogging(false);
+    }
+  }
+
+  async function shareTicket() {
+    if (!plan) return;
+    try {
+      if (!ticketRef.current || !(await Sharing.isAvailableAsync())) throw new Error('no sharing');
+      const uri = await captureRef(ticketRef, { format: 'png', quality: 1 });
+      await Sharing.shareAsync(uri, { mimeType: 'image/png', dialogTitle: 'Share your date' });
+    } catch {
+      Share.share({ message: planText(plan, d.party) });
+    }
+  }
+
+  function inviteFriends() {
+    if (!plan) return;
+    const shared = sharePlan(plan, d.party);
+    setInviteDraft({ kind: 'plan', title: `Date night: ${planTitle(shared)}`.slice(0, 60), payload: { plan: shared }, startsAt: plan.steps[0].start });
+    router.push('/invite-new');
+  }
+
+  async function sendToGroup(g: Group) {
+    if (!plan) return;
+    try {
+      await startPlanSession(g.id, sharePlan(plan, d.party));
+      setGroups(null);
+      router.push({ pathname: '/group/[id]', params: { id: g.id } });
+    } catch (e) {
+      Alert.alert('Could not send', String(e));
     }
   }
 
@@ -219,6 +258,7 @@ export default function DatePlanner() {
       {error ? <Empty mo={/open/i.test(error) ? 'sleeping' : 'shrugging'} title={/open/i.test(error) ? `${error} Even Mo’s asleep.` : error} /> : null}
 
       {plan ? (
+        <>
         <Card style={{ borderColor: t.accent, borderWidth: 2, gap: Spacing.three }}>
           <Mo pose="tickets" size={110} motion="pop" decorative />
           <ThemedText type="small" style={{ color: t.accentInk, fontWeight: '700' }}>
@@ -247,10 +287,35 @@ export default function DatePlanner() {
 
           <Button label="We’re doing it" icon="checkmark-circle" onPress={doIt} loading={logging} />
           <Row>
-            <Button label="Share plan" icon="share-outline" variant="secondary" style={{ flex: 1 }} onPress={() => Share.share({ message: planText(plan, d.party) })} />
+            <Button label="Invite friends" icon="person-add" variant="secondary" style={{ flex: 1 }} onPress={inviteFriends} />
+            <Button
+              label="Send to group"
+              icon="people"
+              variant="secondary"
+              style={{ flex: 1 }}
+              onPress={() => (groups ? setGroups(null) : myGroups().then(setGroups).catch(() => setGroups([])))}
+            />
+          </Row>
+          {groups ? (
+            groups.length ? (
+              <Row wrap gap={6}>
+                {groups.map((g) => (
+                  <Chip key={g.id} label={g.name} icon="send" onPress={() => sendToGroup(g)} />
+                ))}
+              </Row>
+            ) : (
+              <ThemedText type="small" themeColor="textSecondary">
+                No groups yet. Make one on the Friends tab.
+              </ThemedText>
+            )
+          ) : null}
+          <Row>
+            <Button label="Share ticket" icon="share-outline" variant="secondary" style={{ flex: 1 }} onPress={shareTicket} />
             <Button label="New plan" icon="refresh" variant="secondary" style={{ flex: 1 }} onPress={() => makePlan('new')} />
           </Row>
         </Card>
+        <DateTicket ref={ticketRef} plan={plan} party={d.party} />
+        </>
       ) : !error && !busy ? (
         <Empty mo="tickets" title="Ready when you are" body="Pick a time and budget, then tap Plan our date. It searches food and fun for you." />
       ) : null}

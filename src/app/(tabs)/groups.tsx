@@ -1,12 +1,17 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Alert, TextInput, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
-import { Button, Card, Empty, Row, Screen, Section, Title } from '@/components/ui';
+import { Badge, Button, Card, Empty, Row, Screen, Section, Title } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { PLUS } from '@/lib/config';
 import { createGroup, joinGroup, myGroups, type Group } from '@/lib/groups';
+import { checkName } from '@/lib/moderation';
+import { useInbox } from '@/providers/inbox';
+import { usePlus } from '@/providers/plus';
 
 export default function Groups() {
   const t = useTheme();
@@ -14,6 +19,15 @@ export default function Groups() {
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState<'create' | 'join' | null>(null);
+  const { unread } = useInbox();
+  const plus = usePlus();
+  // the free cap only applies once Plus can actually be bought
+  const atLimit = plus.available && !plus.isPlus && groups.length >= PLUS.freeGroupLimit;
+  const limitAlert = () =>
+    Alert.alert(`Free accounts get ${PLUS.freeGroupLimit} groups`, 'Leave one, or go Plus for unlimited groups.', [
+      { text: 'Not now', style: 'cancel' },
+      { text: 'See Plus', onPress: () => router.push('/plus') },
+    ]);
 
   const load = useCallback(() => {
     myGroups().then(setGroups).catch(() => {});
@@ -33,6 +47,9 @@ export default function Groups() {
   } as const;
 
   async function create() {
+    if (atLimit) return limitAlert();
+    const bad = checkName(name, 'Group name');
+    if (bad) return Alert.alert(bad);
     setBusy('create');
     try {
       const g = await createGroup(name.trim());
@@ -46,6 +63,7 @@ export default function Groups() {
   }
 
   async function join() {
+    if (atLimit) return limitAlert();
     setBusy('join');
     try {
       const id = await joinGroup(code);
@@ -60,7 +78,35 @@ export default function Groups() {
 
   return (
     <Screen>
-      <Title sub="Link up with friends and vote on where to go.">Groups</Title>
+      <Title sub="Friends, invites and groups that vote together.">Friends</Title>
+
+      <Row>
+        <View style={{ flex: 1 }}>
+          <Card onPress={() => router.push('/inbox')}>
+            <Row>
+              <Ionicons name="notifications" size={22} color={t.accentInk} />
+              <ThemedText type="smallBold" style={{ flex: 1 }}>
+                Inbox
+              </ThemedText>
+              {unread ? <Badge label={String(unread)} tone="accent" /> : null}
+            </Row>
+          </Card>
+        </View>
+        <View style={{ flex: 1 }}>
+          <Card onPress={() => router.push('/friends')}>
+            <Row>
+              <Ionicons name="person-add" size={22} color={t.accentInk} />
+              <ThemedText type="smallBold" style={{ flex: 1 }}>
+                Friends
+              </ThemedText>
+            </Row>
+          </Card>
+        </View>
+      </Row>
+
+      <ThemedText type="smallBold" style={{ fontSize: 18 }}>
+        Groups
+      </ThemedText>
 
       {groups.length ? (
         groups.map((g) => (
@@ -79,7 +125,7 @@ export default function Groups() {
 
       <Section title="New group">
         <Row>
-          <TextInput style={input} placeholder="Date night, Work lunch…" placeholderTextColor={t.textSecondary} value={name} onChangeText={setName} />
+          <TextInput style={input} placeholder="Date night, Work lunch…" placeholderTextColor={t.textSecondary} value={name} onChangeText={setName} maxLength={40} />
           <Button label="Create" onPress={create} loading={busy === 'create'} disabled={!name.trim()} />
         </Row>
       </Section>
