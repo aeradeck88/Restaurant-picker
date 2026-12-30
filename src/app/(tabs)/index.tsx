@@ -61,7 +61,7 @@ export default function Explore() {
           onSubmitEditing={() => k.run()}
         />
         <Pressable onPress={() => k.run({ useGps: true })} hitSlop={8} accessibilityLabel="Use my location">
-          <Ionicons name="locate" size={20} color={t.accent} />
+          <Ionicons name="locate" size={20} color={t.accentInk} />
         </Pressable>
       </View>
 
@@ -93,10 +93,10 @@ export default function Explore() {
       {k.error ? <ThemedText style={{ color: '#D93A2B' }}>{k.error}</ThemedText> : null}
 
       {k.searching && !k.results.length ? (
-        <ActivityIndicator style={{ marginTop: Spacing.five }} color={t.accent} />
+        <ActivityIndicator style={{ marginTop: Spacing.five }} color={t.accentInk} />
       ) : !k.results.length ? (
         <Empty
-          icon={kind === 'food' ? 'restaurant-outline' : 'sparkles-outline'}
+          mo="pointing"
           title="No search yet"
           body={kind === 'food' ? 'Tap Find restaurants to load everything nearby.' : 'Tap Find things to do to load activities nearby.'}
         />
@@ -137,7 +137,7 @@ export default function Explore() {
               />
             ))
           ) : (
-            <Empty icon="funnel-outline" title="Nothing matches" body="Loosen a filter or raise the budget." />
+            <Empty mo="shrugging" title="Nothing matches" body="Loosen a filter or raise the budget. Even Mo can’t pick from nothing." />
           )}
         </>
       )}

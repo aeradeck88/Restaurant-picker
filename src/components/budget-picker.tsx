@@ -24,13 +24,13 @@ export function BudgetPicker({ value, onChange }: { value: Party; onChange: (p: 
       <Row>
         <ThemedText style={{ flex: 1 }}>People</ThemedText>
         <Pressable onPress={() => people(value.people - 1)} hitSlop={8} accessibilityLabel="Fewer people">
-          <Ionicons name="remove-circle-outline" size={28} color={t.accent} />
+          <Ionicons name="remove-circle-outline" size={28} color={t.accentInk} />
         </Pressable>
         <ThemedText type="smallBold" style={{ fontSize: 18, minWidth: 28, textAlign: 'center' }}>
           {value.people}
         </ThemedText>
         <Pressable onPress={() => people(value.people + 1)} hitSlop={8} accessibilityLabel="More people">
-          <Ionicons name="add-circle-outline" size={28} color={t.accent} />
+          <Ionicons name="add-circle-outline" size={28} color={t.accentInk} />
         </Pressable>
       </Row>
       <Row wrap gap={6}>

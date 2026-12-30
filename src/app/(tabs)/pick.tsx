@@ -5,9 +5,10 @@ import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, Platform, Pressable, StyleSheet, View } from 'react-native';
 
+import { Mo } from '@/components/mo';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Card, Empty, KIND_OPTIONS, Row, Screen, Segmented, Title, type IconName } from '@/components/ui';
-import { Spacing } from '@/constants/theme';
+import { Display, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { activityInfo, matchesFun } from '@/lib/activities';
 import { logVisit } from '@/lib/api';
@@ -132,8 +133,8 @@ export default function PickScreen() {
               accessibilityRole="button"
               accessibilityState={{ selected: on }}
               style={[styles.mode, { backgroundColor: on ? t.accent : t.backgroundElement, borderColor: on ? t.accent : t.border }]}>
-              <Ionicons name={m.icon} size={24} color={on ? t.accentText : t.accent} />
-              <ThemedText type="smallBold" style={{ color: on ? t.accentText : t.text }}>
+              <Ionicons name={m.icon} size={24} color={on ? t.accentText : t.accentInk} />
+              <ThemedText type="smallBold" style={{ color: on ? t.accentText : t.text, fontFamily: Display.bold, fontSize: 16 }}>
                 {m.title}
               </ThemedText>
               <ThemedText style={{ fontSize: 12, lineHeight: 16, color: on ? t.accentText : t.textSecondary }}>{m.body[kind]}</ThemedText>
@@ -144,7 +145,7 @@ export default function PickScreen() {
 
       {needsSearch ? (
         <Empty
-          icon="search"
+          mo="shrugging"
           title="Search first"
           body={`Load ${kind === 'food' ? 'restaurants' : 'things to do'} on Explore, then come back to pick.`}
           action={<Button label="Go to Explore" variant="secondary" onPress={() => router.navigate('/')} />}
@@ -154,22 +155,24 @@ export default function PickScreen() {
       )}
 
       {spinName ? (
-        <Card style={{ alignItems: 'center', paddingVertical: Spacing.five }}>
+        <Card style={{ alignItems: 'center', paddingVertical: Spacing.four, gap: Spacing.two }}>
+          <Mo pose="spinning" size={120} motion="wobble" decorative />
           <ThemedText style={{ fontSize: 22, fontWeight: '700', opacity: 0.6 }} numberOfLines={1}>
             {spinName}
           </ThemedText>
         </Card>
       ) : null}
 
-      {message ? <Empty icon="sad-outline" title={message} /> : null}
+      {message ? <Empty mo="shrugging" title={message} /> : null}
 
       {r && result ? (
         <Card style={{ borderColor: t.accent, borderWidth: 2, gap: Spacing.three }}>
+          <Mo pose="celebrating" size={110} motion="pop" decorative />
           <View style={{ gap: 4 }}>
-            <ThemedText type="small" style={{ color: t.accent, fontWeight: '700' }}>
+            <ThemedText type="small" style={{ color: t.accentInk, fontWeight: '700' }}>
               {result.reason}
             </ThemedText>
-            <ThemedText style={{ fontSize: 28, lineHeight: 34, fontWeight: '800' }}>{r.name}</ThemedText>
+            <ThemedText style={{ fontSize: 30, lineHeight: 34, fontFamily: Display.extraBold }}>{r.name}</ThemedText>
             <ThemedText themeColor="textSecondary">{meta.filter(Boolean).join(' · ')}</ThemedText>
           </View>
           <Button label="Let’s go" icon="checkmark-circle" onPress={letsGo} loading={logging} />

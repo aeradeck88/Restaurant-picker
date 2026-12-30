@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Platform, Pressable, Share, Switch, TextInput, View } from 'react-native';
 
 import { BudgetPicker } from '@/components/budget-picker';
+import { Mo } from '@/components/mo';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Card, Chip, Empty, Row, Screen, Section, Segmented, Title } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
@@ -169,13 +170,13 @@ export default function DatePlanner() {
         </Row>
         <Row>
           <Pressable onPress={() => setMinutes((m) => Math.max(m - 30, 0))} hitSlop={8} accessibilityLabel="30 minutes earlier">
-            <Ionicons name="remove-circle-outline" size={28} color={t.accent} />
+            <Ionicons name="remove-circle-outline" size={28} color={t.accentInk} />
           </Pressable>
           <ThemedText type="smallBold" style={{ fontSize: 18, flex: 1, textAlign: 'center' }}>
             Start {days[day].label === 'Today' ? 'today' : days[day].label.toLowerCase()} at {formatTime(start)}
           </ThemedText>
           <Pressable onPress={() => setMinutes((m) => Math.min(m + 30, 23 * 60 + 30))} hitSlop={8} accessibilityLabel="30 minutes later">
-            <Ionicons name="add-circle-outline" size={28} color={t.accent} />
+            <Ionicons name="add-circle-outline" size={28} color={t.accentInk} />
           </Pressable>
         </Row>
         <Segmented
@@ -214,11 +215,12 @@ export default function DatePlanner() {
 
       <Button label={plan ? 'Plan a different date' : 'Plan our date'} icon="heart" onPress={() => makePlan('new')} loading={busy || wantPlan !== null} />
 
-      {error ? <Empty icon="sad-outline" title={error} /> : null}
+      {error ? <Empty mo={/open/i.test(error) ? 'sleeping' : 'shrugging'} title={/open/i.test(error) ? `${error} Even Mo’s asleep.` : error} /> : null}
 
       {plan ? (
         <Card style={{ borderColor: t.accent, borderWidth: 2, gap: Spacing.three }}>
-          <ThemedText type="small" style={{ color: t.accent, fontWeight: '700' }}>
+          <Mo pose="tickets" size={110} motion="pop" decorative />
+          <ThemedText type="small" style={{ color: t.accentInk, fontWeight: '700' }}>
             {plan.reason}
           </ThemedText>
 
@@ -249,7 +251,7 @@ export default function DatePlanner() {
           </Row>
         </Card>
       ) : !error && !busy ? (
-        <Empty icon="heart-outline" title="Ready when you are" body="Pick a time and budget, then tap Plan our date. It searches food and fun for you." />
+        <Empty mo="tickets" title="Ready when you are" body="Pick a time and budget, then tap Plan our date. It searches food and fun for you." />
       ) : null}
     </Screen>
   );
@@ -278,10 +280,10 @@ function StepRow({ step, onShuffle }: { step: Step; onShuffle: () => void }) {
         </ThemedText>
       </Pressable>
       <Pressable hitSlop={8} onPress={() => p.mapsUrl && Linking.openURL(p.mapsUrl)} accessibilityLabel={`Directions to ${p.name}`}>
-        <Ionicons name="navigate-outline" size={22} color={t.accent} />
+        <Ionicons name="navigate-outline" size={22} color={t.accentInk} />
       </Pressable>
       <Pressable hitSlop={8} onPress={onShuffle} accessibilityLabel={`Swap the ${step.role === 'dinner' ? 'restaurant' : 'activity'}`}>
-        <Ionicons name="shuffle" size={22} color={t.accent} />
+        <Ionicons name="shuffle" size={22} color={t.accentInk} />
       </Pressable>
     </Row>
   );

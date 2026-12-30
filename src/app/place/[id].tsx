@@ -93,7 +93,7 @@ export default function PlaceScreen() {
         options={{
           title: r.name,
           headerRight: () => (
-            <Ionicons name={fav ? 'heart' : 'heart-outline'} size={24} color={t.accent} onPress={toggleFav} accessibilityLabel="Favorite" />
+            <Ionicons name={fav ? 'heart' : 'heart-outline'} size={24} color={t.accentInk} onPress={toggleFav} accessibilityLabel="Favorite" />
           ),
         }}
       />

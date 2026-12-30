@@ -74,7 +74,7 @@ export default function Groups() {
           </Card>
         ))
       ) : (
-        <Empty icon="people-outline" title="No groups yet" body="Create one and share the code, or join with a friend’s code." />
+        <Empty mo="shrugging" title="No groups yet" body="Create one and share the code, or join with a friend’s code." />
       )}
 
       <Section title="New group">

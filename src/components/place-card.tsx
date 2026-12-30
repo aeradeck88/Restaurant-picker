@@ -46,7 +46,7 @@ export function PlaceCard({
             <ThemedText type="smallBold" style={{ fontSize: 16, flexShrink: 1 }} numberOfLines={1}>
               {r.name}
             </ThemedText>
-            {favorite ? <Ionicons name="heart" size={14} color={t.accent} /> : null}
+            {favorite ? <Ionicons name="heart" size={14} color={t.accentInk} /> : null}
           </Row>
           <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
             {meta}
@@ -54,7 +54,7 @@ export function PlaceCard({
         </View>
         {r.rating != null ? (
           <Row gap={2}>
-            <Ionicons name="star" size={14} color={t.accent} />
+            <Ionicons name="star" size={14} color={t.accentInk} />
             <ThemedText type="smallBold">{r.rating.toFixed(1)}</ThemedText>
           </Row>
         ) : null}

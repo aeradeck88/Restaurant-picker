@@ -8,27 +8,46 @@ import { Platform } from 'react-native';
 
 export const Colors = {
   light: {
-    text: '#1F1A17',
-    background: '#FFF9F4',
-    backgroundElement: '#F4ECE4',
-    backgroundSelected: '#EADFD3',
-    textSecondary: '#6E625A',
-    accent: '#E8553D',
-    accentText: '#FFFFFF',
-    border: '#E6D9CC',
-    success: '#2E8B57',
+    text: '#24160D',
+    background: '#FEF6E6',
+    backgroundElement: '#F8E9D3',
+    backgroundSelected: '#F0DCC0',
+    textSecondary: '#6E5646',
+    /** acorn orange: fills (buttons, selected chips, borders) */
+    accent: '#EA6C26',
+    /** text/icons sitting on an accent fill */
+    accentText: '#24160D',
+    /** darker orange for text and icons on plain backgrounds (meets 4.5:1) */
+    accentInk: '#A84612',
+    border: '#EBD5B8',
+    success: '#2E7D4F',
   },
   dark: {
-    text: '#F5EEE8',
-    background: '#141110',
-    backgroundElement: '#221D1A',
-    backgroundSelected: '#2F2824',
-    textSecondary: '#B3A79E',
-    accent: '#FF6B4F',
-    accentText: '#1A0F0C',
-    border: '#3A322C',
+    text: '#F7ECE0',
+    background: '#1C1410',
+    backgroundElement: '#2A1E17',
+    backgroundSelected: '#3A2A20',
+    textSecondary: '#C2AE9C',
+    accent: '#FF8A47',
+    accentText: '#1C1410',
+    accentInk: '#FF9A5C',
+    border: '#45342A',
     success: '#4CC38A',
   },
+} as const;
+
+/** Mo's palette, for illustrations and brand moments. */
+export const Brand = {
+  acorn: '#EA6C26',
+  fur: '#B0521A',
+  cream: '#FEF6E6',
+  bark: '#471A06',
+} as const;
+
+/** Headline font (Baloo 2). Body stays the system font. */
+export const Display = {
+  bold: 'Baloo2_700Bold',
+  extraBold: 'Baloo2_800ExtraBold',
 } as const;
 
 export type ThemeColor = keyof typeof Colors.light & keyof typeof Colors.dark;

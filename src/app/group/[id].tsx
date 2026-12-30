@@ -4,6 +4,7 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, Pressable, Share, View } from 'react-native';
 
+import { Mo } from '@/components/mo';
 import { ThemedText } from '@/components/themed-text';
 import { Badge, Button, Card, Empty, KIND_OPTIONS, Row, Screen, Section, Segmented } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
@@ -158,13 +159,13 @@ export default function GroupScreen() {
               <ThemedText style={{ fontSize: 28, lineHeight: 34, fontWeight: '800', letterSpacing: 4 }}>{group.invite_code}</ThemedText>
             </View>
             <Pressable hitSlop={8} onPress={() => Clipboard.setStringAsync(group.invite_code)} accessibilityLabel="Copy code">
-              <Ionicons name="copy-outline" size={22} color={t.accent} />
+              <Ionicons name="copy-outline" size={22} color={t.accentInk} />
             </Pressable>
             <Pressable
               hitSlop={8}
               onPress={() => Share.share({ message: `Join my "${group.name}" group in Eeny Meeny with code ${group.invite_code}` })}
               accessibilityLabel="Share code">
-              <Ionicons name="share-outline" size={22} color={t.accent} />
+              <Ionicons name="share-outline" size={22} color={t.accentInk} />
             </Pressable>
           </Row>
         </Card>
@@ -183,8 +184,9 @@ export default function GroupScreen() {
 
         {winner ? (
           <Card style={{ borderColor: t.accent, borderWidth: 2, gap: Spacing.three }}>
+            <Mo pose="celebrating" size={100} motion="pop" decorative />
             <View style={{ gap: 4 }}>
-              <ThemedText type="small" style={{ color: t.accent, fontWeight: '700' }}>
+              <ThemedText type="small" style={{ color: t.accentInk, fontWeight: '700' }}>
                 {winner.reason ?? 'The group picked'}
               </ThemedText>
               <ThemedText style={{ fontSize: 26, lineHeight: 32, fontWeight: '800' }}>{winner.name}</ThemedText>
@@ -230,7 +232,7 @@ export default function GroupScreen() {
                       <Ionicons name={mine === -1 ? 'thumbs-down' : 'thumbs-down-outline'} size={26} color={mine === -1 ? t.text : t.textSecondary} />
                     </Pressable>
                     <Pressable hitSlop={6} onPress={() => vote(r.id, 1)} accessibilityLabel="Yes">
-                      <Ionicons name={mine === 1 ? 'thumbs-up' : 'thumbs-up-outline'} size={26} color={mine === 1 ? t.accent : t.textSecondary} />
+                      <Ionicons name={mine === 1 ? 'thumbs-up' : 'thumbs-up-outline'} size={26} color={mine === 1 ? t.accentInk : t.textSecondary} />
                     </Pressable>
                   </Row>
                 </Card>

@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { KeyboardAvoidingView, Platform, StyleSheet, TextInput, View } from 'react-native';
 
+import { Mo } from '@/components/mo';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Screen } from '@/components/ui';
-import { Spacing } from '@/constants/theme';
+import { Display, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { supabase, supabaseConfigured } from '@/lib/supabase';
 
@@ -39,13 +40,13 @@ export default function SignIn() {
     <Screen scroll={false}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.wrap}>
         <View style={{ gap: Spacing.one }}>
-          <ThemedText style={styles.logo}>🍽️</ThemedText>
+          <Mo pose="pointing" size={170} motion="bob" style={{ alignSelf: 'flex-start' }} />
           <ThemedText style={styles.title}>Eeny Meeny</ThemedText>
           <ThemedText themeColor="textSecondary">Where to eat, what to do, and date night, picked for you.</ThemedText>
         </View>
 
         {!supabaseConfigured ? (
-          <ThemedText style={{ color: t.accent }}>
+          <ThemedText style={{ color: t.accentInk }}>
             Supabase isn’t configured. Copy .env.example to .env and fill in your project URL and publishable key.
           </ThemedText>
         ) : !sent ? (
@@ -93,7 +94,6 @@ export default function SignIn() {
 
 const styles = StyleSheet.create({
   wrap: { flex: 1, justifyContent: 'center', gap: Spacing.five, maxWidth: 480, width: '100%', alignSelf: 'center' },
-  logo: { fontSize: 48, lineHeight: 56 },
-  title: { fontSize: 32, lineHeight: 38, fontWeight: '800' },
+  title: { fontSize: 44, lineHeight: 48, fontFamily: Display.extraBold },
   input: { borderWidth: 1, borderRadius: 14, paddingHorizontal: Spacing.three, paddingVertical: 14, fontSize: 17 },
 });

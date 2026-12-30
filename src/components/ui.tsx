@@ -3,8 +3,9 @@ import type { ComponentProps, ReactNode } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View, type ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Spacing } from '@/constants/theme';
+import { Display, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { Mo, type MoPose } from './mo';
 import { ThemedText } from './themed-text';
 
 export type IconName = ComponentProps<typeof Ionicons>['name'];
@@ -69,7 +70,7 @@ export function Button({
   const t = useTheme();
   const bg =
     variant === 'primary' ? t.accent : variant === 'secondary' ? t.backgroundElement : 'transparent';
-  const fg = variant === 'primary' ? t.accentText : variant === 'danger' ? '#D93A2B' : t.text;
+  const fg = variant === 'primary' ? t.accentText : variant === 'danger' ? '#B3261E' : t.text;
   return (
     <Pressable
       onPress={onPress}
@@ -138,7 +139,7 @@ export function Card({ children, style, onPress }: { children: ReactNode; style?
 
 export function Badge({ label, tone = 'neutral' }: { label: string; tone?: 'neutral' | 'good' | 'accent' }) {
   const t = useTheme();
-  const color = tone === 'good' ? t.success : tone === 'accent' ? t.accent : t.textSecondary;
+  const color = tone === 'good' ? t.success : tone === 'accent' ? t.accentInk : t.textSecondary;
   return (
     <View style={[styles.badge, { borderColor: color }]}>
       <ThemedText style={{ color, fontSize: 11, lineHeight: 14, fontWeight: '700' }}>{label}</ThemedText>
@@ -164,11 +165,24 @@ export function Row({ children, wrap, gap = Spacing.two }: { children: ReactNode
   return <View style={{ flexDirection: 'row', alignItems: 'center', gap, flexWrap: wrap ? 'wrap' : 'nowrap' }}>{children}</View>;
 }
 
-export function Empty({ icon, title, body, action }: { icon: IconName; title: string; body?: string; action?: ReactNode }) {
+export function Empty({
+  icon,
+  mo,
+  title,
+  body,
+  action,
+}: {
+  icon?: IconName;
+  /** show Mo in this pose instead of an icon */
+  mo?: MoPose;
+  title: string;
+  body?: string;
+  action?: ReactNode;
+}) {
   const t = useTheme();
   return (
     <View style={styles.empty}>
-      <Ionicons name={icon} size={40} color={t.textSecondary} />
+      {mo ? <Mo pose={mo} size={130} motion="bob" decorative /> : icon ? <Ionicons name={icon} size={40} color={t.textSecondary} /> : null}
       <ThemedText type="smallBold" style={{ fontSize: 17, textAlign: 'center' }}>
         {title}
       </ThemedText>
@@ -188,7 +202,7 @@ export function Stars({ value, onChange, size = 22 }: { value: number | null; on
     <Row gap={2}>
       {[1, 2, 3, 4, 5].map((n) => (
         <Pressable key={n} onPress={onChange ? () => onChange(n) : undefined} hitSlop={4} disabled={!onChange}>
-          <Ionicons name={(value ?? 0) >= n ? 'star' : 'star-outline'} size={size} color={t.accent} />
+          <Ionicons name={(value ?? 0) >= n ? 'star' : 'star-outline'} size={size} color={t.accentInk} />
         </Pressable>
       ))}
     </Row>
@@ -196,7 +210,7 @@ export function Stars({ value, onChange, size = 22 }: { value: number | null; on
 }
 
 const styles = StyleSheet.create({
-  title: { fontSize: 30, lineHeight: 36, fontWeight: '800' },
+  title: { fontSize: 34, lineHeight: 40, fontFamily: Display.extraBold },
   button: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -251,7 +265,7 @@ export function Segmented<T extends string>({
               borderRadius: 10,
               backgroundColor: on ? t.background : 'transparent',
             }}>
-            {o.icon ? <Ionicons name={o.icon} size={16} color={on ? t.accent : t.textSecondary} /> : null}
+            {o.icon ? <Ionicons name={o.icon} size={16} color={on ? t.accentInk : t.textSecondary} /> : null}
             <ThemedText type="smallBold" style={{ color: on ? t.text : t.textSecondary }}>
               {o.label}
             </ThemedText>

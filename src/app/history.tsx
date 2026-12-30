@@ -53,7 +53,7 @@ export default function History() {
       <Stack.Screen options={{ title: `History · ${d.history.length} places, ${d.visits.length} visits` }} />
       <ScrollView
         contentContainerStyle={{ padding: Spacing.three, gap: Spacing.three, paddingBottom: Spacing.six }}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={t.accent} />}>
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={t.accentInk} />}>
         <Row wrap gap={6}>
           <Chip label="All" selected={kind === 'all'} onPress={() => setKind('all')} />
           <Chip label="Food" icon="restaurant" selected={kind === 'food'} onPress={() => setKind('food')} />
@@ -67,7 +67,7 @@ export default function History() {
         </Row>
 
         {!visits.length ? (
-          <Empty icon="time-outline" title="No visits yet" body="Tap “Let’s go” on a pick or “Log visit” on any place." />
+          <Empty mo="sleeping" title="No visits yet" body="Tap “Let’s go” on a pick or “Log visit” on any place." />
         ) : view === 'visits' ? (
           visits.map((v) => (
             <Card key={v.id} onPress={() => open(v.place_id)}>
@@ -111,7 +111,7 @@ export default function History() {
                   hitSlop={8}
                   accessibilityLabel="Favorite"
                   onPress={() => setFavorite(h.place_id, !h.favorite).then(d.refreshHistory)}>
-                  <Ionicons name={h.favorite ? 'heart' : 'heart-outline'} size={22} color={t.accent} />
+                  <Ionicons name={h.favorite ? 'heart' : 'heart-outline'} size={22} color={t.accentInk} />
                 </Pressable>
               </Row>
               {h.avgRating ? <Stars value={Math.round(h.avgRating)} size={16} /> : null}

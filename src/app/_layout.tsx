@@ -1,4 +1,7 @@
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
+import { Baloo2_700Bold } from '@expo-google-fonts/baloo-2/700Bold';
+import { Baloo2_800ExtraBold } from '@expo-google-fonts/baloo-2/800ExtraBold';
+import { useFonts } from 'expo-font';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
@@ -13,7 +16,9 @@ import { DataProvider } from '@/providers/data';
 SplashScreen.preventAutoHideAsync();
 
 function RootStack() {
-  const { session, loading } = useAuth();
+  const { session, loading: authLoading } = useAuth();
+  const [fontsLoaded, fontError] = useFonts({ Baloo2_700Bold, Baloo2_800ExtraBold });
+  const loading = authLoading || (!fontsLoaded && !fontError);
   const scheme = useColorScheme();
   const c = Colors[scheme === 'dark' ? 'dark' : 'light'];
 
@@ -29,6 +34,7 @@ function RootStack() {
         headerShadowVisible: false,
         headerStyle: { backgroundColor: c.background },
         headerTintColor: c.text,
+        headerTitleStyle: { fontFamily: fontsLoaded ? 'Baloo2_700Bold' : undefined, fontSize: 20 },
         contentStyle: { backgroundColor: c.background },
       }}>
       <Stack.Protected guard={!!session}>
