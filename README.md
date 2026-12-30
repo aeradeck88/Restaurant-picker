@@ -6,7 +6,9 @@ Find every restaurant around you, filter it down, and let the app (or your group
 
 ## Features
 
-- **Explore** – every restaurant within 1–25 mi of you, or in any typed area. Sort by distance, rating, name.
+- **Explore (Food / Fun)** – every restaurant, or things to do (games, shows, museums, outdoors, thrills, active, nightlife), within 1–25 mi of you or around any typed area. Sort by distance, rating, name.
+- **Fun filters** – category, indoor / outdoor, rule-outs (no dancing, no bars, no gambling, nothing sweaty, no kid zones), budget of $X for N people, open now, rating.
+- **Date night** – pick a day, start time, people and budget; it pairs a restaurant and an activity that are close together, open at those times and within budget. Swap either half, share the plan, log both visits.
 - **Filters** – cuisine, price ($–$$$$), open now, delivers / on DoorDash, dietary (vegetarian, vegan, gluten-free, halal, kosher, dairy-free, nut-free), minimum rating. Filtering is local, so changing filters costs no API calls.
 - **Pick for me** – four modes:
   - *Surprise me* – random from whatever matches
@@ -14,19 +16,20 @@ Find every restaurant around you, filter it down, and let the app (or your group
   - *Old reliable* – favorites, 4★+ places, or places you keep going back to
   - *New, but my style* – unvisited places scored against your history (cuisine affinity, usual price, rating)
 - **Groups** – create a group, share a 6-character code, then vote 👍/👎 on 8 options live, or let it pick one at random.
-- **History** – every visit, per-place rollup, ratings, favorites.
+- **History** (under Me) – every visit, per-place rollup, ratings, favorites, food and fun.
 - **Community tags** – Google has no DoorDash or vegan/gluten-free data, so users vote yes/no on each place. Filters use the majority.
 
 ## Layout
 
 ```
 src/app/            screens (Expo Router)
-  (tabs)/           Explore, Pick, Groups, History, Me
+  (tabs)/           Explore, Pick, Date, Groups, Me
+  history.tsx       visit history
   place/[id].tsx    restaurant detail, log visit, tags
   group/[id].tsx    group voting
   filters.tsx       filter modal
   sign-in.tsx       email one-time code sign-in
-src/lib/            api, picker logic, filters, groups
+src/lib/            api, picker, planner, activity catalog, cost + hours, filters, groups
 src/providers/      auth + data context
 supabase/
   migrations/       schema + row level security
@@ -57,7 +60,7 @@ You do the account/key steps yourself; nothing secret lives in this repo.
    supabase functions deploy places
    ```
 
-One search = up to 3 Text Search calls (60 places). Photos load only on the detail screen.
+A food search = up to 3 Text Search calls (60 places). A fun search = one Nearby Search per category (7 max, fewer with filters) plus a few Text Searches (escape rooms, mini golf, climbing, trampolines). Photos load only on the detail screen. Activity costs are estimates per type unless Google lists a price range.
 
 ### 3. Run it
 ```bash

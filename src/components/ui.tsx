@@ -220,3 +220,49 @@ const styles = StyleSheet.create({
   badge: { borderWidth: 1, borderRadius: 6, paddingHorizontal: 6, paddingVertical: 1 },
   empty: { alignItems: 'center', gap: Spacing.two, paddingVertical: Spacing.six, paddingHorizontal: Spacing.four },
 });
+
+export function Segmented<T extends string>({
+  value,
+  options,
+  onChange,
+}: {
+  value: T;
+  options: { value: T; label: string; icon?: IconName }[];
+  onChange: (v: T) => void;
+}) {
+  const t = useTheme();
+  return (
+    <View style={{ flexDirection: 'row', backgroundColor: t.backgroundElement, borderRadius: 14, padding: 4, gap: 4 }}>
+      {options.map((o) => {
+        const on = o.value === value;
+        return (
+          <Pressable
+            key={o.value}
+            onPress={() => onChange(o.value)}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: on }}
+            style={{
+              flex: 1,
+              flexDirection: 'row',
+              gap: 6,
+              alignItems: 'center',
+              justifyContent: 'center',
+              paddingVertical: 10,
+              borderRadius: 10,
+              backgroundColor: on ? t.background : 'transparent',
+            }}>
+            {o.icon ? <Ionicons name={o.icon} size={16} color={on ? t.accent : t.textSecondary} /> : null}
+            <ThemedText type="smallBold" style={{ color: on ? t.text : t.textSecondary }}>
+              {o.label}
+            </ThemedText>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+export const KIND_OPTIONS = [
+  { value: 'food' as const, label: 'Food', icon: 'restaurant' as IconName },
+  { value: 'fun' as const, label: 'Fun', icon: 'sparkles' as IconName },
+];

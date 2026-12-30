@@ -7,8 +7,9 @@ import type { IconName } from '@/components/ui';
 const TABS: { name: string; title: string; icon: IconName; iconActive: IconName }[] = [
   { name: 'index', title: 'Explore', icon: 'compass-outline', iconActive: 'compass' },
   { name: 'pick', title: 'Pick', icon: 'shuffle-outline', iconActive: 'shuffle' },
+  { name: 'date', title: 'Date', icon: 'heart-outline', iconActive: 'heart' },
   { name: 'groups', title: 'Groups', icon: 'people-outline', iconActive: 'people' },
-  { name: 'history', title: 'History', icon: 'time-outline', iconActive: 'time' },
+
   { name: 'profile', title: 'Me', icon: 'person-circle-outline', iconActive: 'person-circle' },
 ];
 

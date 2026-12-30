@@ -1,3 +1,12 @@
+export type Kind = 'food' | 'fun';
+
+/** Google opening-hours period; day 0 = Sunday. A period with no close means open 24h. */
+export type Period = {
+  open: { day: number; hour: number; minute: number };
+  close?: { day: number; hour: number; minute: number };
+};
+
+/** Any place we show: a restaurant or an activity. */
 export type Restaurant = {
   id: string;
   name: string;
@@ -7,6 +16,9 @@ export type Restaurant = {
   primaryType: string | null;
   types: string[];
   priceLevel: number | null; // 0-4
+  priceMin?: number | null; // Google price range, per person, local currency
+  priceMax?: number | null;
+  periods?: Period[] | null;
   rating: number | null;
   ratingCount: number;
   openNow: boolean | null;
@@ -16,7 +28,12 @@ export type Restaurant = {
   vegetarian: boolean | null;
   mapsUrl: string | null;
   photoName: string | null;
+  /** activities only: the text query that found it (e.g. "escape room") */
+  tag?: string | null;
+  /** activities only: which category group it came from */
+  group?: string | null;
 };
+export type Place = Restaurant;
 
 export type DietTag = 'vegetarian' | 'vegan' | 'gluten_free' | 'halal' | 'kosher' | 'dairy_free' | 'nut_free';
 export type CommunityTag = Exclude<DietTag, 'vegetarian'> | 'doordash';
@@ -42,6 +59,28 @@ export const DEFAULT_FILTERS: Filters = {
   dietary: [],
   minRating: 0,
 };
+
+export type RuleOut = 'dancing' | 'drinking' | 'gambling' | 'physical' | 'kids';
+export type Setting = 'any' | 'indoor' | 'outdoor';
+
+export type FunFilters = {
+  categories: string[]; // group ids, empty = all
+  setting: Setting;
+  ruleOut: RuleOut[];
+  openNow: boolean;
+  minRating: number;
+};
+
+export const DEFAULT_FUN_FILTERS: FunFilters = {
+  categories: [],
+  setting: 'any',
+  ruleOut: [],
+  openNow: false,
+  minRating: 0,
+};
+
+/** Shared across food, fun and the date planner. */
+export type Party = { people: number; budget: number | null };
 
 export type Visit = {
   id: string;

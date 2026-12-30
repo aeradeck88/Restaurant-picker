@@ -2,22 +2,26 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import { View } from 'react-native';
 
+import { activityInfo } from '@/lib/activities';
+import { costLabel } from '@/lib/cost';
 import { cuisineLabel, mainCuisine, priceLabel } from '@/lib/cuisines';
 import { distanceMiles, tagYes } from '@/lib/filters';
 import { remember } from '@/lib/place-cache';
-import type { Restaurant, TagSummary } from '@/lib/types';
+import type { Kind, Restaurant, TagSummary } from '@/lib/types';
 import { useTheme } from '@/hooks/use-theme';
 import { ThemedText } from './themed-text';
 import { Badge, Card, Row } from './ui';
 
-export function RestaurantCard({
+export function PlaceCard({
   r,
+  kind = 'food',
   origin,
   tags,
   visitedCount,
   favorite,
 }: {
   r: Restaurant;
+  kind?: Kind;
   origin?: { lat: number; lng: number } | null;
   tags?: TagSummary;
   visitedCount?: number;
@@ -25,15 +29,16 @@ export function RestaurantCard({
 }) {
   const t = useTheme();
   const miles = origin && r.lat != null && r.lng != null ? distanceMiles(origin.lat, origin.lng, r.lat, r.lng) : null;
-  const meta = [cuisineLabel(mainCuisine(r.types, r.primaryType)), priceLabel(r.priceLevel), miles != null ? `${miles.toFixed(1)} mi` : null]
-    .filter(Boolean)
-    .join(' · ');
+  const info = kind === 'fun' ? activityInfo(r) : null;
+  const what = info ? info.label : cuisineLabel(mainCuisine(r.types, r.primaryType));
+  const price = kind === 'fun' ? costLabel(r, 'fun') : priceLabel(r.priceLevel);
+  const meta = [what, price, miles != null ? `${miles.toFixed(1)} mi` : null].filter(Boolean).join(' · ');
 
   return (
     <Card
       onPress={() => {
         remember(r);
-        router.push({ pathname: '/place/[id]', params: { id: r.id } });
+        router.push({ pathname: '/place/[id]', params: { id: r.id, kind } });
       }}>
       <Row>
         <View style={{ flex: 1, gap: 2 }}>
@@ -57,9 +62,10 @@ export function RestaurantCard({
       <Row wrap gap={6}>
         {r.openNow === true ? <Badge label="Open" tone="good" /> : r.openNow === false ? <Badge label="Closed" /> : null}
         {visitedCount ? <Badge label={`Been ${visitedCount}×`} tone="accent" /> : <Badge label="New to you" />}
-        {r.delivery ? <Badge label="Delivers" /> : null}
-        {tags && tagYes(tags, r.id, 'doordash') ? <Badge label="DoorDash" /> : null}
-        {r.vegetarian ? <Badge label="Veg options" /> : null}
+        {info ? <Badge label={info.setting === 'indoor' ? 'Indoor' : info.setting === 'outdoor' ? 'Outdoor' : 'In & out'} /> : null}
+        {kind === 'food' && r.delivery ? <Badge label="Delivers" /> : null}
+        {kind === 'food' && tags && tagYes(tags, r.id, 'doordash') ? <Badge label="DoorDash" /> : null}
+        {kind === 'food' && r.vegetarian ? <Badge label="Veg options" /> : null}
       </Row>
     </Card>
   );

@@ -1,48 +1,98 @@
 import * as Location from 'expo-location';
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
-import { fetchFavorites, fetchProfile, fetchTagSummary, fetchVisits, rollUpHistory, searchRestaurants } from '@/lib/api';
-import { applyFilters } from '@/lib/filters';
-import { DEFAULT_FILTERS, type Filters, type PlaceHistory, type Restaurant, type TagSummary, type Visit } from '@/lib/types';
+import { groupsToSearch } from '@/lib/activities';
+import {
+  fetchFavorites,
+  fetchProfile,
+  fetchTagSummary,
+  fetchVisits,
+  historyKind,
+  rollUpHistory,
+  searchActivities,
+  searchRestaurants,
+} from '@/lib/api';
+import { applyFilters, applyFunFilters } from '@/lib/filters';
+import { remember } from '@/lib/place-cache';
+import {
+  DEFAULT_FILTERS,
+  DEFAULT_FUN_FILTERS,
+  type Filters,
+  type FunFilters,
+  type Kind,
+  type Party,
+  type PlaceHistory,
+  type Restaurant,
+  type TagSummary,
+  type Visit,
+} from '@/lib/types';
 import { useAuth } from './auth';
 
 export type Origin = { lat: number; lng: number } | null;
 
+type SearchOpts = { useGps?: boolean; filters?: Filters; funFilters?: FunFilters };
+
 type DataState = {
-  // search
+  // where
   origin: Origin;
   area: string; // typed area like "Fruita, CO"; empty = use GPS
   radiusMiles: number;
+  setArea: (a: string) => void;
+  setRadiusMiles: (m: number) => void;
+  /** identifies the place + range the current settings point at */
+  locationKey: string;
+  // who / how much (shared by food, fun and the planner)
+  party: Party;
+  setParty: (p: Party) => void;
+  // food
   results: Restaurant[];
   filtered: Restaurant[];
   tags: TagSummary;
   filters: Filters;
-  searching: boolean;
-  searchError: string | null;
-  setArea: (a: string) => void;
-  setRadiusMiles: (m: number) => void;
   setFilters: (f: Filters) => void;
-  runSearch: (opts?: { useGps?: boolean; filters?: Filters }) => Promise<void>;
+  // fun
+  funResults: Restaurant[];
+  funFiltered: Restaurant[];
+  funFilters: FunFilters;
+  setFunFilters: (f: FunFilters) => void;
+  // searching
+  searching: Record<Kind, boolean>;
+  searchError: Record<Kind, string | null>;
+  /** locationKey each result set was searched with */
+  searchedKey: Record<Kind, string | null>;
+  runSearch: (opts?: SearchOpts) => Promise<void>;
+  runFunSearch: (opts?: SearchOpts) => Promise<void>;
   refreshTags: () => Promise<void>;
   // history
   visits: Visit[];
   history: PlaceHistory[];
+  historyFor: (kind: Kind) => PlaceHistory[];
   favorites: Set<string>;
   refreshHistory: () => Promise<void>;
 };
 
 const DataContext = createContext<DataState | null>(null);
 
+const err = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
 export function DataProvider({ children }: { children: ReactNode }) {
   const { userId } = useAuth();
   const [origin, setOrigin] = useState<Origin>(null);
   const [area, setArea] = useState('');
   const [radiusMiles, setRadiusMiles] = useState(5);
+  const [party, setParty] = useState<Party>({ people: 2, budget: null });
+
   const [results, setResults] = useState<Restaurant[]>([]);
   const [tags, setTags] = useState<TagSummary>({});
   const [filters, setFilters] = useState<Filters>(DEFAULT_FILTERS);
-  const [searching, setSearching] = useState(false);
-  const [searchError, setSearchError] = useState<string | null>(null);
+
+  const [funResults, setFunResults] = useState<Restaurant[]>([]);
+  const [funFilters, setFunFilters] = useState<FunFilters>(DEFAULT_FUN_FILTERS);
+
+  const [searching, setSearching] = useState<Record<Kind, boolean>>({ food: false, fun: false });
+  const [searchError, setSearchError] = useState<Record<Kind, string | null>>({ food: null, fun: null });
+  const [searchedKey, setSearchedKey] = useState<Record<Kind, string | null>>({ food: null, fun: null });
+
   const [visits, setVisits] = useState<Visit[]>([]);
   const [favorites, setFavorites] = useState<Set<string>>(new Set());
 
@@ -60,8 +110,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       fetchProfile()
         .then((p) => p?.dietary?.length && setFilters((f) => ({ ...f, dietary: p.dietary as Filters['dietary'] })))
         .catch(() => {});
-    }
-    else {
+    } else {
       setVisits([]);
       setFavorites(new Set());
     }
@@ -71,64 +120,125 @@ export function DataProvider({ children }: { children: ReactNode }) {
     setTags(await fetchTagSummary(results.map((r) => r.id)));
   }, [results]);
 
-  const runSearch = useCallback(
-    async (opts?: { useGps?: boolean; filters?: Filters }) => {
-      setSearching(true);
-      setSearchError(null);
-      try {
-        let here = origin;
-        const typed = opts?.useGps ? '' : area.trim();
-        if (opts?.useGps) setArea('');
-        if (!typed && (!here || opts?.useGps)) {
+  const keyFor = (typed: string, here: Origin) =>
+    typed ? `area:${typed.toLowerCase()}|${radiusMiles}` : here ? `gps:${here.lat.toFixed(2)},${here.lng.toFixed(2)}|${radiusMiles}` : 'none';
+  const locationKey = keyFor(area.trim(), origin);
+
+  // one GPS lookup shared by both searches when they run back to back
+  const gpsPromise = useRef<Promise<NonNullable<Origin>> | null>(null);
+  const resolveWhere = useCallback(
+    async (useGps?: boolean): Promise<{ here: Origin; typed: string; key: string }> => {
+      const typed = useGps ? '' : area.trim();
+      if (useGps) setArea('');
+      let here = origin;
+      if (!typed && (!here || useGps)) {
+        gpsPromise.current ??= (async () => {
           const perm = await Location.requestForegroundPermissionsAsync();
           if (perm.status !== 'granted') throw new Error('Location permission denied. Type an area instead.');
           const pos =
             (await Location.getLastKnownPositionAsync({ maxAge: 5 * 60_000 })) ??
             (await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }));
-          here = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-          setOrigin(here);
-        }
+          return { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        })().finally(() => setTimeout(() => (gpsPromise.current = null), 2000));
+        here = await gpsPromise.current;
+        setOrigin(here);
+      }
+      return { here, typed, key: keyFor(typed, here) };
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [area, origin, radiusMiles],
+  );
+
+  const runSearch = useCallback(
+    async (opts?: SearchOpts) => {
+      setSearching((s) => ({ ...s, food: true }));
+      setSearchError((s) => ({ ...s, food: null }));
+      try {
+        const { here, typed, key } = await resolveWhere(opts?.useGps);
         // a single cuisine can be searched server-side; otherwise fetch broad and filter locally
         const cuisines = (opts?.filters ?? filters).cuisines;
-        const cuisineType = cuisines.length === 1 ? cuisines[0] : undefined;
         const list = await searchRestaurants({
           lat: here?.lat,
           lng: here?.lng,
           radiusMeters: Math.round(radiusMiles * 1609.34),
           area: typed || undefined,
-          cuisineType,
+          cuisineType: cuisines.length === 1 ? cuisines[0] : undefined,
         });
+        remember(...list);
         setResults(list);
+        setSearchedKey((s) => ({ ...s, food: key }));
         setTags(await fetchTagSummary(list.map((r) => r.id)).catch(() => ({})));
       } catch (e) {
-        setSearchError(e instanceof Error ? e.message : String(e));
+        setSearchError((s) => ({ ...s, food: err(e) }));
       } finally {
-        setSearching(false);
+        setSearching((s) => ({ ...s, food: false }));
       }
     },
-    [origin, area, radiusMiles, filters.cuisines],
+    [resolveWhere, radiusMiles, filters],
   );
 
-  const filtered = useMemo(() => applyFilters(results, filters, tags), [results, filters, tags]);
+  const runFunSearch = useCallback(
+    async (opts?: SearchOpts) => {
+      setSearching((s) => ({ ...s, fun: true }));
+      setSearchError((s) => ({ ...s, fun: null }));
+      try {
+        const { here, typed, key } = await resolveWhere(opts?.useGps);
+        const res = await searchActivities({
+          lat: here?.lat,
+          lng: here?.lng,
+          radiusMeters: Math.round(radiusMiles * 1609.34),
+          area: typed || undefined,
+          groups: groupsToSearch(opts?.funFilters ?? funFilters),
+        });
+        remember(...res.activities);
+        setFunResults(res.activities);
+        setSearchedKey((s) => ({ ...s, fun: key }));
+        if (__DEV__ && res.warnings?.length) console.warn('activity search warnings', res.warnings);
+      } catch (e) {
+        setSearchError((s) => ({ ...s, fun: err(e) }));
+      } finally {
+        setSearching((s) => ({ ...s, fun: false }));
+      }
+    },
+    [resolveWhere, radiusMiles, funFilters],
+  );
+
+  const filtered = useMemo(() => applyFilters(results, filters, tags, party), [results, filters, tags, party]);
+  const funFiltered = useMemo(() => applyFunFilters(funResults, funFilters, party), [funResults, funFilters, party]);
   const history = useMemo(() => rollUpHistory(visits, favorites), [visits, favorites]);
+  const byKind = useMemo(
+    () => ({ food: history.filter((h) => historyKind(h) === 'food'), fun: history.filter((h) => historyKind(h) === 'fun') }),
+    [history],
+  );
+  const historyFor = useCallback((k: Kind) => byKind[k], [byKind]);
 
   const value: DataState = {
     origin,
     area,
     radiusMiles,
+    setArea,
+    setRadiusMiles,
+    locationKey,
+    party,
+    setParty,
     results,
     filtered,
     tags,
     filters,
+    setFilters,
+    funResults,
+    funFiltered,
+    funFilters,
+    setFunFilters,
     searching,
     searchError,
-    setArea,
-    setRadiusMiles,
-    setFilters,
+    searchedKey,
     runSearch,
+    runFunSearch,
     refreshTags,
     visits,
     history,
+    historyFor,
     favorites,
     refreshHistory,
   };
@@ -142,8 +252,10 @@ export function useData() {
   return ctx;
 }
 
-/** Look up a restaurant by id across search results and group candidates passed in. */
-export function useRestaurant(id: string | undefined): Restaurant | undefined {
-  const { results } = useData();
-  return results.find((r) => r.id === id);
+/** The pieces of state for one kind. */
+export function useKind(kind: Kind) {
+  const d = useData();
+  return kind === 'food'
+    ? { results: d.results, filtered: d.filtered, run: d.runSearch, searching: d.searching.food, error: d.searchError.food }
+    : { results: d.funResults, filtered: d.funFiltered, run: d.runFunSearch, searching: d.searching.fun, error: d.searchError.fun };
 }

@@ -36,6 +36,7 @@ function RootStack() {
         <Stack.Screen name="filters" options={{ presentation: 'modal', title: 'Filters' }} />
         <Stack.Screen name="place/[id]" options={{ title: '' }} />
         <Stack.Screen name="group/[id]" options={{ title: 'Group' }} />
+        <Stack.Screen name="history" options={{ title: 'History' }} />
       </Stack.Protected>
       <Stack.Protected guard={!session}>
         <Stack.Screen name="sign-in" options={{ headerShown: false }} />

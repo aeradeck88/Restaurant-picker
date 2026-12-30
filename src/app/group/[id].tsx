@@ -5,10 +5,12 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, Pressable, Share, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
-import { Badge, Button, Card, Empty, Row, Screen, Section } from '@/components/ui';
+import { Badge, Button, Card, Empty, KIND_OPTIONS, Row, Screen, Section, Segmented } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { logVisit } from '@/lib/api';
+import { activityInfo } from '@/lib/activities';
+import { kindOf, logVisit } from '@/lib/api';
+import { costLabel } from '@/lib/cost';
 import { cuisineLabel, mainCuisine, priceLabel } from '@/lib/cuisines';
 import {
   castVote,
@@ -28,9 +30,16 @@ import {
   type Vote,
 } from '@/lib/groups';
 import { remember } from '@/lib/place-cache';
-import type { Restaurant } from '@/lib/types';
+import type { Kind, Restaurant } from '@/lib/types';
 import { useAuth } from '@/providers/auth';
-import { useData } from '@/providers/data';
+import { useData, useKind } from '@/providers/data';
+
+/** Activities carry a group id; restaurants don't. */
+const kindOfPlace = (r: Restaurant): Kind => (r.group ? 'fun' : kindOf(r.types, r.primaryType));
+const metaOf = (r: Restaurant) =>
+  kindOfPlace(r) === 'fun'
+    ? [activityInfo(r).label, costLabel(r, 'fun')]
+    : [cuisineLabel(mainCuisine(r.types, r.primaryType)), priceLabel(r.priceLevel)];
 
 const CANDIDATES = 8;
 
@@ -48,6 +57,8 @@ export default function GroupScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { userId } = useAuth();
   const d = useData();
+  const [kind, setKind] = useState<Kind>('food');
+  const k = useKind(kind);
   const [group, setGroup] = useState<Group | null>(null);
   const [members, setMembers] = useState<Member[]>([]);
   const [session, setSession] = useState<Session | null>(null);
@@ -79,18 +90,18 @@ export default function GroupScreen() {
   }, [votes, session]);
 
   async function start(mode: 'vote' | 'random') {
-    if (!d.filtered.length) {
-      Alert.alert('Search first', 'Load restaurants on Explore. Your current filters decide the candidates.');
+    if (!k.filtered.length) {
+      Alert.alert('Search first', `Load ${kind === 'food' ? 'restaurants' : 'things to do'} on Explore. Your current filters decide the options.`);
       return;
     }
     setBusy(true);
     try {
       if (mode === 'random') {
         const s = await startSession(id, []);
-        const r = d.filtered[Math.floor(Math.random() * d.filtered.length)];
+        const r = k.filtered[Math.floor(Math.random() * k.filtered.length)];
         await decideSession(s.id, { ...r, reason: 'Random pick for the group' });
       } else {
-        await startSession(id, sample(d.filtered, CANDIDATES));
+        await startSession(id, sample(k.filtered, CANDIDATES));
       }
       await load();
     } catch (e) {
@@ -126,7 +137,7 @@ export default function GroupScreen() {
 
   function openPlace(r: Restaurant) {
     remember(r);
-    router.push({ pathname: '/place/[id]', params: { id: r.id } });
+    router.push({ pathname: '/place/[id]', params: { id: r.id, kind: kindOfPlace(r) } });
   }
 
   if (!group) return <Empty icon="hourglass-outline" title="Loading…" />;
@@ -178,7 +189,7 @@ export default function GroupScreen() {
               </ThemedText>
               <ThemedText style={{ fontSize: 26, lineHeight: 32, fontWeight: '800' }}>{winner.name}</ThemedText>
               <ThemedText themeColor="textSecondary">
-                {[cuisineLabel(mainCuisine(winner.types, winner.primaryType)), priceLabel(winner.priceLevel)].filter(Boolean).join(' · ')}
+                {metaOf(winner).filter(Boolean).join(' · ')}
               </ThemedText>
             </View>
             <Row>
@@ -187,7 +198,7 @@ export default function GroupScreen() {
                 icon="checkmark-circle"
                 style={{ flex: 1 }}
                 onPress={() =>
-                  logVisit(winner)
+                  logVisit(winner, null, kindOfPlace(winner))
                     .then(d.refreshHistory)
                     .then(() => Alert.alert('Logged', 'Added to your history.'))
                 }
@@ -209,7 +220,7 @@ export default function GroupScreen() {
                         {r.name}
                       </ThemedText>
                       <ThemedText type="small" themeColor="textSecondary">
-                        {[cuisineLabel(mainCuisine(r.types, r.primaryType)), priceLabel(r.priceLevel), r.rating ? `${r.rating.toFixed(1)}★` : null]
+                        {[...metaOf(r), r.rating ? `${r.rating.toFixed(1)}★` : null]
                           .filter(Boolean)
                           .join(' · ')}{' '}
                         · 👍 {yes} 👎 {no}
@@ -229,10 +240,11 @@ export default function GroupScreen() {
           </Section>
         ) : (
           <Section title="Pick together">
+            <Segmented value={kind} options={KIND_OPTIONS} onChange={setKind} />
             <ThemedText type="small" themeColor="textSecondary">
-              Uses your current Explore results and filters ({d.filtered.length} places).
+              Uses your current Explore results and filters ({k.filtered.length} places).
             </ThemedText>
-            <Button label={`Start a vote (${Math.min(CANDIDATES, d.filtered.length)} options)`} icon="people" onPress={() => start('vote')} loading={busy} />
+            <Button label={`Start a vote (${Math.min(CANDIDATES, k.filtered.length)} options)`} icon="people" onPress={() => start('vote')} loading={busy} />
             <Button label="Just pick one at random" icon="dice" variant="secondary" onPress={() => start('random')} disabled={busy} />
           </Section>
         )}

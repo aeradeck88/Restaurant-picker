@@ -1,4 +1,6 @@
-import type { CommunityTag, Filters, Restaurant, TagSummary } from './types';
+import { matchesFun } from './activities';
+import { withinBudget } from './cost';
+import type { CommunityTag, Filters, FunFilters, Party, Restaurant, TagSummary } from './types';
 
 /** True when the community leans "yes" on a tag for this place. */
 export function tagYes(tags: TagSummary, placeId: string, tag: CommunityTag): boolean {
@@ -18,8 +20,24 @@ function matchesDiet(r: Restaurant, tags: TagSummary, diet: Filters['dietary'][n
   }
 }
 
-export function applyFilters(list: Restaurant[], f: Filters, tags: TagSummary): Restaurant[] {
+export function applyFunFilters(list: Restaurant[], f: FunFilters, party: Party): Restaurant[] {
+  return list.filter((p) => matchesFun(p, f) && withinBudget(p, 'fun', party));
+}
+
+export function activeFunFilterCount(f: FunFilters, party: Party): number {
+  return (
+    (f.categories.length ? 1 : 0) +
+    (f.setting !== 'any' ? 1 : 0) +
+    f.ruleOut.length +
+    (f.openNow ? 1 : 0) +
+    (f.minRating ? 1 : 0) +
+    (party.budget != null ? 1 : 0)
+  );
+}
+
+export function applyFilters(list: Restaurant[], f: Filters, tags: TagSummary, party?: Party): Restaurant[] {
   return list.filter((r) => {
+    if (party && !withinBudget(r, 'food', party)) return false;
     if (f.cuisines.length && !f.cuisines.some((c) => r.types.includes(c) || r.primaryType === c)) return false;
     if (f.prices.length) {
       if (r.priceLevel == null) {
@@ -35,8 +53,9 @@ export function applyFilters(list: Restaurant[], f: Filters, tags: TagSummary): 
   });
 }
 
-export function activeFilterCount(f: Filters): number {
+export function activeFilterCount(f: Filters, party?: Party): number {
   return (
+    (party?.budget != null ? 1 : 0) +
     (f.cuisines.length ? 1 : 0) +
     (f.prices.length ? 1 : 0) +
     (f.openNow ? 1 : 0) +

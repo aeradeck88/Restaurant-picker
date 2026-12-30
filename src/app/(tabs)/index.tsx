@@ -3,13 +3,15 @@ import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, TextInput, View } from 'react-native';
 
-import { RestaurantCard } from '@/components/restaurant-card';
+import { PlaceCard } from '@/components/place-card';
 import { ThemedText } from '@/components/themed-text';
-import { Button, Chip, Empty, Row, Screen, Title } from '@/components/ui';
+import { Button, Chip, Empty, KIND_OPTIONS, Row, Screen, Segmented, Title } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { activeFilterCount, distanceMiles } from '@/lib/filters';
-import { useData } from '@/providers/data';
+import { CATEGORIES } from '@/lib/activities';
+import { activeFilterCount, activeFunFilterCount, distanceMiles } from '@/lib/filters';
+import type { Kind } from '@/lib/types';
+import { useData, useKind } from '@/providers/data';
 
 const RADII = [1, 3, 5, 10, 25];
 type Sort = 'distance' | 'rating' | 'name';
@@ -17,25 +19,35 @@ type Sort = 'distance' | 'rating' | 'name';
 export default function Explore() {
   const t = useTheme();
   const d = useData();
+  const [kind, setKind] = useState<Kind>('food');
+  const k = useKind(kind);
   const [sort, setSort] = useState<Sort>('distance');
   const visitCounts = useMemo(() => new Map(d.history.map((h) => [h.place_id, h.count])), [d.history]);
-  const nFilters = activeFilterCount(d.filters);
+  const nFilters = kind === 'food' ? activeFilterCount(d.filters, d.party) : activeFunFilterCount(d.funFilters, d.party);
+  const stale = k.results.length > 0 && d.searchedKey[kind] !== d.locationKey;
 
   const sorted = useMemo(() => {
-    const list = [...d.filtered];
+    const list = [...k.filtered];
     if (sort === 'rating') list.sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0));
     else if (sort === 'name') list.sort((a, b) => a.name.localeCompare(b.name));
-    else if (d.origin) {
+    else if (d.origin && !d.area) {
       const o = d.origin;
       const dist = (r: (typeof list)[number]) => (r.lat == null || r.lng == null ? 1e9 : distanceMiles(o.lat, o.lng, r.lat, r.lng));
       list.sort((a, b) => dist(a) - dist(b));
     }
     return list;
-  }, [d.filtered, d.origin, sort]);
+  }, [k.filtered, d.origin, d.area, sort]);
+
+  // quick category chips for fun (filters locally; search covers all categories by default)
+  const quickCats = kind === 'fun' ? CATEGORIES.filter((c) => k.results.some((r) => r.group === c.id)) : [];
 
   return (
     <Screen>
-      <Title sub="Every restaurant around you, filtered your way.">Explore</Title>
+      <Title sub={kind === 'food' ? 'Every restaurant around you, filtered your way.' : 'Things to do nearby: games, shows, outdoors and more.'}>
+        Explore
+      </Title>
+
+      <Segmented value={kind} options={KIND_OPTIONS} onChange={setKind} />
 
       <View style={[styles.searchBar, { backgroundColor: t.backgroundElement, borderColor: t.border }]}>
         <Ionicons name="search" size={18} color={t.textSecondary} />
@@ -46,45 +58,67 @@ export default function Explore() {
           value={d.area}
           onChangeText={d.setArea}
           returnKeyType="search"
-          onSubmitEditing={() => d.runSearch()}
+          onSubmitEditing={() => k.run()}
         />
-        <Pressable onPress={() => d.runSearch({ useGps: true })} hitSlop={8} accessibilityLabel="Use my location">
+        <Pressable onPress={() => k.run({ useGps: true })} hitSlop={8} accessibilityLabel="Use my location">
           <Ionicons name="locate" size={20} color={t.accent} />
         </Pressable>
       </View>
 
-      {!d.area ? (
-        <Row wrap gap={6}>
-          <ThemedText type="small" themeColor="textSecondary">
-            Within
-          </ThemedText>
-          {RADII.map((m) => (
-            <Chip key={m} label={`${m} mi`} selected={d.radiusMiles === m} onPress={() => d.setRadiusMiles(m)} />
-          ))}
-        </Row>
-      ) : null}
+      <Row wrap gap={6}>
+        <ThemedText type="small" themeColor="textSecondary">
+          {d.area ? 'Around it, within' : 'Within'}
+        </ThemedText>
+        {RADII.map((m) => (
+          <Chip key={m} label={`${m} mi`} selected={d.radiusMiles === m} onPress={() => d.setRadiusMiles(m)} />
+        ))}
+      </Row>
 
       <Row>
-        <Button label={d.results.length ? 'Search again' : 'Find restaurants'} icon="restaurant" onPress={() => d.runSearch()} loading={d.searching} style={{ flex: 1 }} />
+        <Button
+          label={k.results.length ? (stale ? 'Search here' : 'Search again') : kind === 'food' ? 'Find restaurants' : 'Find things to do'}
+          icon={kind === 'food' ? 'restaurant' : 'sparkles'}
+          onPress={() => k.run()}
+          loading={k.searching}
+          style={{ flex: 1 }}
+        />
         <Button
           label={nFilters ? `Filters (${nFilters})` : 'Filters'}
           icon="options"
           variant="secondary"
-          onPress={() => router.push('/filters')}
+          onPress={() => router.push({ pathname: '/filters', params: { kind } })}
         />
       </Row>
 
-      {d.searchError ? <ThemedText style={{ color: '#D93A2B' }}>{d.searchError}</ThemedText> : null}
+      {k.error ? <ThemedText style={{ color: '#D93A2B' }}>{k.error}</ThemedText> : null}
 
-      {d.searching && !d.results.length ? (
+      {k.searching && !k.results.length ? (
         <ActivityIndicator style={{ marginTop: Spacing.five }} color={t.accent} />
-      ) : !d.results.length ? (
-        <Empty icon="restaurant-outline" title="No search yet" body="Tap Find restaurants to load everything nearby." />
+      ) : !k.results.length ? (
+        <Empty
+          icon={kind === 'food' ? 'restaurant-outline' : 'sparkles-outline'}
+          title="No search yet"
+          body={kind === 'food' ? 'Tap Find restaurants to load everything nearby.' : 'Tap Find things to do to load activities nearby.'}
+        />
       ) : (
         <>
+          {quickCats.length > 1 ? (
+            <Row wrap gap={6}>
+              <Chip label="All" selected={!d.funFilters.categories.length} onPress={() => d.setFunFilters({ ...d.funFilters, categories: [] })} />
+              {quickCats.map((c) => (
+                <Chip
+                  key={c.id}
+                  label={c.label}
+                  icon={c.icon}
+                  selected={d.funFilters.categories.length === 1 && d.funFilters.categories[0] === c.id}
+                  onPress={() => d.setFunFilters({ ...d.funFilters, categories: [c.id] })}
+                />
+              ))}
+            </Row>
+          ) : null}
           <Row wrap gap={6}>
             <ThemedText type="small" themeColor="textSecondary" style={{ marginRight: 'auto' }}>
-              {sorted.length} of {d.results.length} places
+              {sorted.length} of {k.results.length} places
             </ThemedText>
             {(['distance', 'rating', 'name'] as Sort[]).map((s) => (
               <Chip key={s} label={s[0].toUpperCase() + s.slice(1)} selected={sort === s} onPress={() => setSort(s)} />
@@ -92,9 +126,10 @@ export default function Explore() {
           </Row>
           {sorted.length ? (
             sorted.map((r) => (
-              <RestaurantCard
+              <PlaceCard
                 key={r.id}
                 r={r}
+                kind={kind}
                 origin={d.area ? null : d.origin}
                 tags={d.tags}
                 visitedCount={visitCounts.get(r.id)}
@@ -102,7 +137,7 @@ export default function Explore() {
               />
             ))
           ) : (
-            <Empty icon="funnel-outline" title="Nothing matches" body="Loosen a filter or two." />
+            <Empty icon="funnel-outline" title="Nothing matches" body="Loosen a filter or raise the budget." />
           )}
         </>
       )}

@@ -1,5 +1,7 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Alert, TextInput } from 'react-native';
+import { Alert, TextInput, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { Button, Card, Chip, Row, Screen, Section, Title } from '@/components/ui';
@@ -83,11 +85,16 @@ export default function Profile() {
 
       <Button label="Save" onPress={save} loading={saving} />
 
-      <Card>
-        <ThemedText type="smallBold">Your stats</ThemedText>
-        <ThemedText themeColor="textSecondary">
-          {d.history.length} places · {d.visits.length} visits · {d.favorites.size} favorites
-        </ThemedText>
+      <Card onPress={() => router.push('/history')}>
+        <Row>
+          <View style={{ flex: 1 }}>
+            <ThemedText type="smallBold">Your history</ThemedText>
+            <ThemedText themeColor="textSecondary">
+              {d.history.length} places · {d.visits.length} visits · {d.favorites.size} favorites
+            </ThemedText>
+          </View>
+          <Ionicons name="chevron-forward" size={20} color={t.textSecondary} />
+        </Row>
       </Card>
 
       <Button label="Sign out" variant="danger" icon="log-out-outline" onPress={() => supabase.auth.signOut()} />

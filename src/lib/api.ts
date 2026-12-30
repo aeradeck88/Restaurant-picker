@@ -1,6 +1,7 @@
 import { supabase } from './supabase';
-import type { CommunityTag, PlaceHistory, Restaurant, TagSummary, Visit } from './types';
+import type { CommunityTag, Kind, PlaceHistory, Restaurant, TagSummary, Visit } from './types';
 import { mainCuisine } from './cuisines';
+import { activityInfo, activityLabel, type Category } from './activities';
 
 // ───────────── Google Places via edge function ─────────────
 
@@ -19,6 +20,39 @@ export async function searchRestaurants(params: {
   return data.restaurants as Restaurant[];
 }
 
+export async function searchActivities(params: {
+  lat?: number;
+  lng?: number;
+  radiusMeters?: number;
+  area?: string;
+  groups: Category[];
+}): Promise<{ activities: Restaurant[]; center: { lat: number; lng: number }; warnings: string[] }> {
+  const { groups, ...rest } = params;
+  const { data, error } = await supabase.functions.invoke('places', {
+    body: {
+      action: 'activities',
+      ...rest,
+      groups: groups.map((g) => ({ id: g.id, types: g.types, queries: g.queries ?? [] })),
+    },
+  });
+  if (error) throw error;
+  if (data?.error) throw new Error(data.error);
+  if (!Array.isArray(data?.activities)) throw new Error('Update the places function in Supabase (activities not supported yet).');
+  return data;
+}
+
+/** Food vs fun for a stored visit or place, from its Google types. */
+export function kindOf(types: string[], primary?: string | null): Kind {
+  const food = (t: string) => t === 'restaurant' || t === 'food' || t === 'cafe' || t === 'meal_takeaway' || t.endsWith('_restaurant');
+  if (primary && food(primary)) return 'food';
+  return types.some(food) && !types.includes('night_club') && !types.includes('bowling_alley') ? 'food' : 'fun';
+}
+
+/** Food vs fun for a rolled-up history entry (activities store their activity key in `cuisine`). */
+export function historyKind(h: { cuisine: string | null; types: string[] }): Kind {
+  return activityLabel(h.cuisine) ? 'fun' : kindOf(h.types, h.cuisine);
+}
+
 const photoCache = new Map<string, string>();
 export async function getPhotoUri(photoName: string): Promise<string | null> {
   if (photoCache.has(photoName)) return photoCache.get(photoName)!;
@@ -32,11 +66,12 @@ export async function getPhotoUri(photoName: string): Promise<string | null> {
 
 // ───────────── visits & favorites ─────────────
 
-export async function logVisit(r: Restaurant, rating?: number | null) {
+export async function logVisit(r: Restaurant, rating?: number | null, kind: Kind = kindOf(r.types, r.primaryType)) {
   const { error } = await supabase.from('visits').insert({
     place_id: r.id,
     name: r.name,
-    cuisine: mainCuisine(r.types, r.primaryType),
+    // food: main cuisine type; fun: the activity key (e.g. bowling_alley, "escape room")
+    cuisine: kind === 'food' ? mainCuisine(r.types, r.primaryType) : activityInfo(r).key,
     types: r.types,
     price_level: r.priceLevel,
     lat: r.lat,

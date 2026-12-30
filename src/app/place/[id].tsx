@@ -9,21 +9,25 @@ import { ThemedText } from '@/components/themed-text';
 import { Badge, Button, Card, Chip, Empty, Row, Screen, Section, Stars } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { fetchMyTags, getPhotoUri, logVisit, setFavorite, voteTag } from '@/lib/api';
+import { activityInfo } from '@/lib/activities';
+import { fetchMyTags, getPhotoUri, historyKind, kindOf, logVisit, setFavorite, voteTag } from '@/lib/api';
+import { costLabel } from '@/lib/cost';
 import { cuisineLabel, DIET_LABELS, mainCuisine, priceLabel } from '@/lib/cuisines';
 import { historyToRestaurant } from '@/lib/picker';
 import { recall } from '@/lib/place-cache';
-import type { CommunityTag } from '@/lib/types';
+import type { CommunityTag, Kind, Period } from '@/lib/types';
 import { useData } from '@/providers/data';
 
 const TAGS: CommunityTag[] = ['doordash', 'vegan', 'gluten_free', 'halal', 'kosher', 'dairy_free', 'nut_free'];
 
 export default function PlaceScreen() {
   const t = useTheme();
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, kind: kindParam } = useLocalSearchParams<{ id: string; kind?: Kind }>();
   const d = useData();
   const hist = d.history.find((h) => h.place_id === id);
   const r = recall(id) ?? (hist ? historyToRestaurant(hist) : undefined);
+  const kind: Kind = kindParam ?? (hist ? historyKind(hist) : r ? kindOf(r.types, r.primaryType) : 'food');
+  const isFun = kind === 'fun';
   const visits = d.visits.filter((v) => v.place_id === id);
   const fav = d.favorites.has(id);
 
@@ -57,7 +61,7 @@ export default function PlaceScreen() {
     if (!r) return;
     setBusy(true);
     try {
-      await logVisit(r, rating);
+      await logVisit(r, rating, kind);
       await d.refreshHistory();
       setRating(null);
       Alert.alert('Logged', `Added ${r.name} to your history.`);
@@ -74,7 +78,14 @@ export default function PlaceScreen() {
   }
 
   const summary = d.tags[id] ?? {};
-  const meta = [cuisineLabel(mainCuisine(r.types, r.primaryType)), priceLabel(r.priceLevel)].filter(Boolean).join(' · ');
+  const info = isFun ? activityInfo(r) : null;
+  const meta = (
+    info
+      ? [info.label, costLabel(r, 'fun'), `usually ~${info.minutes >= 120 ? `${Math.round(info.minutes / 60)}h` : `${info.minutes} min`}`]
+      : [cuisineLabel(mainCuisine(r.types, r.primaryType)), priceLabel(r.priceLevel), r.priceMin != null ? costLabel(r, 'food') : null]
+  )
+    .filter(Boolean)
+    .join(' · ');
 
   return (
     <>
@@ -102,11 +113,14 @@ export default function PlaceScreen() {
         <Row wrap gap={6}>
           {r.rating != null ? <Badge label={`${r.rating.toFixed(1)}★ · ${r.ratingCount} reviews`} tone="accent" /> : null}
           {r.openNow === true ? <Badge label="Open now" tone="good" /> : r.openNow === false ? <Badge label="Closed now" /> : null}
-          {r.dineIn ? <Badge label="Dine-in" /> : null}
-          {r.takeout ? <Badge label="Takeout" /> : null}
-          {r.delivery ? <Badge label="Delivers" /> : null}
-          {r.vegetarian ? <Badge label="Vegetarian options" /> : null}
+          {info ? <Badge label={info.setting === 'indoor' ? 'Indoor' : info.setting === 'outdoor' ? 'Outdoor' : 'Indoor & outdoor'} /> : null}
+          {!isFun && r.dineIn ? <Badge label="Dine-in" /> : null}
+          {!isFun && r.takeout ? <Badge label="Takeout" /> : null}
+          {!isFun && r.delivery ? <Badge label="Delivers" /> : null}
+          {!isFun && r.vegetarian ? <Badge label="Vegetarian options" /> : null}
         </Row>
+
+        {r.periods?.length ? <Hours periods={r.periods} /> : null}
 
         <Row>
           <Button
@@ -117,13 +131,15 @@ export default function PlaceScreen() {
             onPress={() => r.mapsUrl && Linking.openURL(r.mapsUrl)}
             disabled={!r.mapsUrl}
           />
-          <Button
-            label="DoorDash"
-            icon="bicycle"
-            variant="secondary"
-            style={{ flex: 1 }}
-            onPress={() => Linking.openURL(`https://www.doordash.com/search/store/${encodeURIComponent(r.name)}/`)}
-          />
+          {!isFun ? (
+            <Button
+              label="DoorDash"
+              icon="bicycle"
+              variant="secondary"
+              style={{ flex: 1 }}
+              onPress={() => Linking.openURL(`https://www.doordash.com/search/store/${encodeURIComponent(r.name)}/`)}
+            />
+          ) : null}
         </Row>
 
         <Card>
@@ -139,6 +155,7 @@ export default function PlaceScreen() {
           </ThemedText>
         </Card>
 
+        {!isFun ? (
         <Section title="Community tags">
           <ThemedText type="small" themeColor="textSecondary">
             Help everyone filter. Tap yes or no; tap again to clear.
@@ -161,6 +178,7 @@ export default function PlaceScreen() {
             );
           })}
         </Section>
+        ) : null}
 
         {visits.length ? (
           <Section title={`Your visits (${visits.length})`}>
@@ -175,5 +193,46 @@ export default function PlaceScreen() {
         <View style={{ height: Spacing.four }} />
       </Screen>
     </>
+  );
+}
+
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const hm = (h: number, m: number) => {
+  const d = new Date();
+  d.setHours(h, m, 0, 0);
+  return d.toLocaleTimeString([], { hour: 'numeric', minute: m ? '2-digit' : undefined });
+};
+
+function Hours({ periods }: { periods: Period[] }) {
+  if (periods.some((p) => !p.close)) {
+    return (
+      <ThemedText type="small" themeColor="textSecondary">
+        Open 24 hours
+      </ThemedText>
+    );
+  }
+  const today = new Date().getDay();
+  const byDay = DAYS.map((_, day) =>
+    periods
+      .filter((p) => p.open.day === day)
+      .map((p) => `${hm(p.open.hour, p.open.minute)}–${hm(p.close!.hour, p.close!.minute)}`)
+      .join(', '),
+  );
+  return (
+    <Section title="Hours">
+      {[0, 1, 2, 3, 4, 5, 6].map((i) => {
+        const day = (today + i) % 7;
+        return (
+          <Row key={day}>
+            <ThemedText type={i === 0 ? 'smallBold' : 'small'} style={{ width: 48 }}>
+              {i === 0 ? 'Today' : DAYS[day]}
+            </ThemedText>
+            <ThemedText type={i === 0 ? 'smallBold' : 'small'} themeColor={byDay[day] ? 'text' : 'textSecondary'}>
+              {byDay[day] || 'Closed'}
+            </ThemedText>
+          </Row>
+        );
+      })}
+    </Section>
   );
 }

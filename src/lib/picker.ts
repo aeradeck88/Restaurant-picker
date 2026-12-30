@@ -1,5 +1,12 @@
+import { activityInfo, activityLabel } from './activities';
 import { cuisineLabel, mainCuisine } from './cuisines';
-import type { Filters, PickMode, PlaceHistory, Restaurant } from './types';
+import type { Kind, PickMode, PlaceHistory, Restaurant } from './types';
+
+/** The type that best describes a place: main cuisine for food, activity key for fun. */
+export function keyOf(r: Restaurant, kind: Kind): string | null {
+  return kind === 'fun' ? activityInfo(r).key : mainCuisine(r.types, r.primaryType);
+}
+const labelOf = (k: string) => activityLabel(k) ?? cuisineLabel(k);
 
 export type Pick = {
   restaurant: Restaurant;
@@ -45,7 +52,7 @@ export function historyToRestaurant(h: PlaceHistory): Restaurant {
 }
 
 /** Bayesian-smoothed Google rating mapped to roughly 0..1. */
-function quality(r: Restaurant): number {
+export function quality(r: Restaurant): number {
   if (r.rating == null) return 0.4;
   const prior = 4.0;
   const m = 25;
@@ -81,8 +88,8 @@ export function buildTasteProfile(history: PlaceHistory[]): TasteProfile {
   return { cuisine, pricePref: priceW ? priceSum / priceW : null, hasHistory: history.length > 0 };
 }
 
-export function discoverScore(r: Restaurant, taste: TasteProfile): { score: number; why: string } {
-  const main = mainCuisine(r.types, r.primaryType);
+export function discoverScore(r: Restaurant, taste: TasteProfile, kind: Kind = 'food'): { score: number; why: string } {
+  const main = keyOf(r, kind);
   let affinity = 0;
   let because: string | null = null;
   for (const t of [main, ...r.types]) {
@@ -99,7 +106,7 @@ export function discoverScore(r: Restaurant, taste: TasteProfile): { score: numb
   const score = 0.55 * affinity + 0.2 * priceFit + 0.25 * q;
 
   const bits: string[] = [];
-  if (because && affinity > 0.3) bits.push(`you like ${cuisineLabel(because)}`);
+  if (because && affinity > 0.3) bits.push(`you like ${labelOf(because)}`);
   if (q > 0.7) bits.push(`rated ${r.rating?.toFixed(1)}★`);
   if (priceFit > 0.85 && r.priceLevel != null) bits.push('your usual price range');
   return { score, why: bits.length ? `New to you — ${bits.join(', ')}` : 'New to you' };
@@ -110,18 +117,14 @@ export function reliablePlaces(history: PlaceHistory[]): PlaceHistory[] {
   return history.filter((h) => h.favorite || (h.avgRating ?? 0) >= 4 || (h.count >= 2 && (h.avgRating ?? 3) >= 3));
 }
 
-function historyMatches(h: PlaceHistory, f: Filters): boolean {
-  if (f.cuisines.length && !f.cuisines.some((c) => h.types.includes(c) || h.cuisine === c)) return false;
-  if (f.prices.length && h.price_level != null && !f.prices.includes(Math.max(1, h.price_level))) return false;
-  return true;
-}
-
 export function pick(
   mode: PickMode,
   filtered: Restaurant[],
   history: PlaceHistory[],
-  filters: Filters,
+  /** does a past place still fit the current filters? (for "old reliable") */
+  historyMatches: (h: PlaceHistory) => boolean = () => true,
   exclude: Set<string> = new Set(),
+  kind: Kind = 'food',
 ): PickResult {
   const visited = new Set(history.map((h) => h.place_id));
   const pool = filtered.filter((r) => !exclude.has(r.id));
@@ -142,7 +145,7 @@ export function pick(
 
     case 'reliable': {
       const nearby = new Map(filtered.map((r) => [r.id, r]));
-      const options = reliablePlaces(history).filter((h) => historyMatches(h, filters) && !exclude.has(h.place_id));
+      const options = reliablePlaces(history).filter((h) => historyMatches(h) && !exclude.has(h.place_id));
       if (!options.length) {
         const any = reliablePlaces(history).length > 0;
         return {
@@ -168,7 +171,7 @@ export function pick(
       if (!fresh.length) return { pick: null, poolSize: 0, empty: 'Nothing new matches. Widen the filters or area.' };
       const taste = buildTasteProfile(history);
       const scored = fresh
-        .map((r) => ({ r, ...discoverScore(r, taste) }))
+        .map((r) => ({ r, ...discoverScore(r, taste, kind) }))
         .sort((a, b) => b.score - a.score)
         .slice(0, 8); // sample from the top so rerolls vary
       const top = weightedRandom(scored.map((s) => ({ item: s, w: s.score ** 2 + 0.01 })))!;

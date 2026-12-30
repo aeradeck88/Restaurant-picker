@@ -1,14 +1,16 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { router } from 'expo-router';
+import { router, Stack } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Alert, Pressable, RefreshControl, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
-import { Card, Chip, Empty, Row, Stars, Title } from '@/components/ui';
+import { Card, Chip, Empty, Row, Stars } from '@/components/ui';
+import { activityLabel } from '@/lib/activities';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { deleteVisit, rateVisit, setFavorite } from '@/lib/api';
+import { deleteVisit, historyKind, kindOf, rateVisit, setFavorite } from '@/lib/api';
+import type { Kind } from '@/lib/types';
 import { cuisineLabel, priceLabel } from '@/lib/cuisines';
 import { historyToRestaurant, reliablePlaces } from '@/lib/picker';
 import { remember } from '@/lib/place-cache';
@@ -20,12 +22,19 @@ export default function History() {
   const t = useTheme();
   const d = useData();
   const [view, setView] = useState<View_>('places');
+  const [kind, setKind] = useState<Kind | 'all'>('all');
+  const label = (c: string | null) => activityLabel(c) ?? cuisineLabel(c);
+  const history = useMemo(() => (kind === 'all' ? d.history : d.history.filter((h) => historyKind(h) === kind)), [d.history, kind]);
+  const visits = useMemo(
+    () => (kind === 'all' ? d.visits : d.visits.filter((v) => (activityLabel(v.cuisine) ? 'fun' : kindOf(v.types ?? [], v.cuisine)) === kind)),
+    [d.visits, kind],
+  );
   const [refreshing, setRefreshing] = useState(false);
 
   const places = useMemo(() => {
-    const base = view === 'reliable' ? reliablePlaces(d.history) : view === 'favorites' ? d.history.filter((h) => h.favorite) : d.history;
+    const base = view === 'reliable' ? reliablePlaces(history) : view === 'favorites' ? history.filter((h) => h.favorite) : history;
     return [...base].sort((a, b) => b.lastVisited.localeCompare(a.lastVisited));
-  }, [d.history, view]);
+  }, [history, view]);
 
   async function refresh() {
     setRefreshing(true);
@@ -36,15 +45,20 @@ export default function History() {
   function open(placeId: string) {
     const h = d.history.find((x) => x.place_id === placeId);
     if (h) remember(historyToRestaurant(h));
-    router.push({ pathname: '/place/[id]', params: { id: placeId } });
+    router.push({ pathname: '/place/[id]', params: { id: placeId, ...(h ? { kind: historyKind(h) } : {}) } });
   }
 
   return (
-    <SafeAreaView edges={['top', 'left', 'right']} style={{ flex: 1, backgroundColor: t.background }}>
+    <SafeAreaView edges={['left', 'right']} style={{ flex: 1, backgroundColor: t.background }}>
+      <Stack.Screen options={{ title: `History · ${d.history.length} places, ${d.visits.length} visits` }} />
       <ScrollView
         contentContainerStyle={{ padding: Spacing.three, gap: Spacing.three, paddingBottom: Spacing.six }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={t.accent} />}>
-        <Title sub={`${d.history.length} places · ${d.visits.length} visits`}>History</Title>
+        <Row wrap gap={6}>
+          <Chip label="All" selected={kind === 'all'} onPress={() => setKind('all')} />
+          <Chip label="Food" icon="restaurant" selected={kind === 'food'} onPress={() => setKind('food')} />
+          <Chip label="Fun" icon="sparkles" selected={kind === 'fun'} onPress={() => setKind('fun')} />
+        </Row>
         <Row wrap gap={6}>
           <Chip label="Places" selected={view === 'places'} onPress={() => setView('places')} />
           <Chip label="Every visit" selected={view === 'visits'} onPress={() => setView('visits')} />
@@ -52,16 +66,16 @@ export default function History() {
           <Chip label="Favorites" icon="heart" selected={view === 'favorites'} onPress={() => setView('favorites')} />
         </Row>
 
-        {!d.visits.length ? (
+        {!visits.length ? (
           <Empty icon="time-outline" title="No visits yet" body="Tap “Let’s go” on a pick or “Log visit” on any place." />
         ) : view === 'visits' ? (
-          d.visits.map((v) => (
+          visits.map((v) => (
             <Card key={v.id} onPress={() => open(v.place_id)}>
               <Row>
                 <View style={{ flex: 1 }}>
                   <ThemedText type="smallBold">{v.name}</ThemedText>
                   <ThemedText type="small" themeColor="textSecondary">
-                    {new Date(v.visited_at).toLocaleDateString()} · {cuisineLabel(v.cuisine)}
+                    {new Date(v.visited_at).toLocaleDateString()} · {label(v.cuisine)}
                   </ThemedText>
                 </View>
                 <Pressable
@@ -88,7 +102,7 @@ export default function History() {
                     {h.name}
                   </ThemedText>
                   <ThemedText type="small" themeColor="textSecondary">
-                    {[cuisineLabel(h.cuisine), priceLabel(h.price_level), `been ${h.count}×`, `last ${new Date(h.lastVisited).toLocaleDateString()}`]
+                    {[label(h.cuisine), priceLabel(h.price_level), `been ${h.count}×`, `last ${new Date(h.lastVisited).toLocaleDateString()}`]
                       .filter(Boolean)
                       .join(' · ')}
                   </ThemedText>
