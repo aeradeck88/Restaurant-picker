@@ -224,7 +224,9 @@ async function searchActivities(body: {
 
   const warnings: string[] = [];
   const lists = await Promise.all(groups.map((g) => searchGroup(g, center.lat, center.lng, radius, warnings)));
-  return { activities: dedupe(lists.flat()), center, warnings };
+  // a place found by a typed search and by a text query: keep the typed hit (it knows what the place is)
+  const all = lists.flat().sort((a, b) => Number(!!a.tag) - Number(!!b.tag));
+  return { activities: dedupe(all), center, warnings };
 }
 
 // ───────────────────────── photos ─────────────────────────

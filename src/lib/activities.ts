@@ -73,9 +73,24 @@ const NOT_ACTIVITIES = new Set([
   'bank', 'atm', 'school', 'primary_school', 'secondary_school', 'church', 'place_of_worship', 'doctor', 'dentist',
 ]);
 
+const FOOD_PRIMARY = (t: string | null) => !!t && (t === 'restaurant' || t === 'food' || t === 'cafe' || t.endsWith('_restaurant') || t === 'steak_house' || t === 'meal_takeaway');
+
+/**
+ * Trust what Google says a place IS over the search term that found it:
+ * a museum found by "mini golf" is a museum, so label and file it as one.
+ */
+export function normalizeActivity(p: Place): Place {
+  if (p.tag && p.primaryType && INFO[p.primaryType]) {
+    return { ...p, tag: null, group: groupOfKey(p.primaryType) ?? p.group };
+  }
+  return p;
+}
+
 /** Drop search results that aren't really things to do. */
 export function isRealActivity(p: Place): boolean {
   if (p.primaryType && NOT_ACTIVITIES.has(p.primaryType)) return false;
+  // "Drinks & nightlife" should be bars, not restaurants that happen to serve drinks
+  if (p.group === 'nightlife' && FOOD_PRIMARY(p.primaryType)) return false;
   if (!p.tag) return true; // came from a typed Nearby Search: Google already filtered by type
   if (p.types.some((t) => NOT_ACTIVITIES.has(t)) && !p.types.includes('amusement_center')) return false;
   const rule = QUERY_MATCH[p.tag];
