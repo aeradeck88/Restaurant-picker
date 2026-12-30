@@ -13,11 +13,13 @@ export const IS_EXPO_GO = Constants.executionEnvironment === ExecutionEnvironmen
 
 export const SUPPORT_EMAIL = 'squirrelsnesthq@gmail.com';
 
-/** Public pages the stores require. Swap in the shared artifact link once it's public. */
+/** Public pages the stores require (one page, share it publicly before submitting). */
+const LEGAL = 'https://claude.ai/artifact/KiUAigJsTXvKyrvx3bcaEj';
 export const LINKS = {
-  privacy: 'https://claude.ai/eeny-meeny/privacy',
-  terms: 'https://claude.ai/eeny-meeny/terms',
-  support: 'https://claude.ai/eeny-meeny/support',
+  privacy: `${LEGAL}#privacy`,
+  terms: `${LEGAL}#terms`,
+  support: `${LEGAL}#support`,
+  deleteAccount: `${LEGAL}#delete`,
 };
 
 // ───────────── ads (AdMob) ─────────────

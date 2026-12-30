@@ -70,6 +70,8 @@ begin
   insert into api_usage (user_id, day, kind, count) values (uid, current_date, what, 1)
   on conflict (user_id, day, kind) do update set count = api_usage.count + 1
   returning count into n;
+  -- keep 90 days of counts (privacy policy); cheap, runs on each user's first search of the day
+  if n = 1 then delete from api_usage where day < current_date - 90; end if;
   return n;
 end $$;
 revoke all on function public.bump_usage(uuid, text) from public, anon, authenticated;
