@@ -1,4 +1,6 @@
-# Restaurant Picker
+# Eeny Meeny
+
+*Food & fun picker: find restaurants and things to do, pick together, plan date night.*
 
 Find every restaurant around you, filter it down, and let the app (or your group) pick.
 

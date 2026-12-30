@@ -1,4 +1,4 @@
--- Restaurant Picker: initial schema
+-- Eeny Meeny (formerly Restaurant Picker): initial schema
 -- Run with: supabase db push   (or paste into the Supabase SQL editor)
 
 -- ───────────────────────── profiles ─────────────────────────

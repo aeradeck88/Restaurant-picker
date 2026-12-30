@@ -1,11 +1,11 @@
 {
   "expo": {
-    "name": "Restaurant Picker",
-    "slug": "restaurant-picker",
+    "name": "Eeny Meeny",
+    "slug": "eeny-meeny",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "restaurantpicker",
+    "scheme": "eenymeeny",
     "userInterfaceStyle": "automatic",
     "ios": {
       "icon": "./assets/expo.icon",
@@ -40,7 +40,7 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Restaurant Picker uses your location to find restaurants near you."
+          "locationWhenInUsePermission": "Eeny Meeny uses your location to find restaurants and things to do near you."
         }
       ]
     ],

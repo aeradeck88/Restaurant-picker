@@ -40,8 +40,8 @@ export default function SignIn() {
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.wrap}>
         <View style={{ gap: Spacing.one }}>
           <ThemedText style={styles.logo}>🍽️</ThemedText>
-          <ThemedText style={styles.title}>Where are we eating?</ThemedText>
-          <ThemedText themeColor="textSecondary">Find places nearby, pick together, and remember the good ones.</ThemedText>
+          <ThemedText style={styles.title}>Eeny Meeny</ThemedText>
+          <ThemedText themeColor="textSecondary">Where to eat, what to do, and date night, picked for you.</ThemedText>
         </View>
 
         {!supabaseConfigured ? (

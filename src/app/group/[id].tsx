@@ -162,7 +162,7 @@ export default function GroupScreen() {
             </Pressable>
             <Pressable
               hitSlop={8}
-              onPress={() => Share.share({ message: `Join my "${group.name}" group in Restaurant Picker with code ${group.invite_code}` })}
+              onPress={() => Share.share({ message: `Join my "${group.name}" group in Eeny Meeny with code ${group.invite_code}` })}
               accessibilityLabel="Share code">
               <Ionicons name="share-outline" size={22} color={t.accent} />
             </Pressable>
