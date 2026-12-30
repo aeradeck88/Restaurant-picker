@@ -6,8 +6,12 @@ const FOOD_BY_LEVEL: Record<number, number> = { 0: 0, 1: 15, 2: 30, 3: 55, 4: 90
 export type Cost = { perPerson: number; known: boolean };
 
 /** Rough cost per person. Google's price range wins when it has one. */
+const FOODISH = (t: string) => t === 'restaurant' || t === 'food' || t === 'bar' || t === 'cafe' || t.endsWith('_restaurant');
+
 export function costPerPerson(p: Place, kind: Kind): Cost {
-  if (p.priceMin != null || p.priceMax != null) {
+  // an activity inside a restaurant/bar: Google's price range is the menu, not the activity
+  const menuPrice = kind === 'fun' && p.group !== 'nightlife' && p.types.some(FOODISH);
+  if (!menuPrice && (p.priceMin != null || p.priceMax != null)) {
     const lo = p.priceMin ?? p.priceMax!;
     const hi = p.priceMax ?? lo;
     return { perPerson: Math.round((lo + hi) / 2), known: true };

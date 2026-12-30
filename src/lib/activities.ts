@@ -54,6 +54,35 @@ export const CATEGORIES: Category[] = [
   },
 ];
 
+/**
+ * Text searches ("mini golf", "escape room"...) also return places that merely mention the words
+ * (a liquor store, a bar that sponsors a league). Keep a text-search hit only if its name or Google
+ * types actually look like the activity, and never keep shops or services.
+ */
+const QUERY_MATCH: Record<string, { name: RegExp; types: string[] }> = {
+  'escape room': { name: /escape|puzzle room|breakout|locked/i, types: ['escape_room'] },
+  'mini golf': { name: /mini ?golf|miniature golf|putt|golf ?land|fun ?center|adventure golf/i, types: ['miniature_golf_course', 'amusement_center'] },
+  'climbing gym': { name: /climb|boulder|rock ?gym|crag|vertical/i, types: ['climbing_gym'] },
+  'trampoline park': { name: /trampoline|jump|bounce|sky ?zone|altitude|urban air|launch|flight/i, types: ['trampoline_park', 'amusement_center'] },
+};
+
+const NOT_ACTIVITIES = new Set([
+  'liquor_store', 'grocery_store', 'supermarket', 'convenience_store', 'gas_station', 'store', 'shopping_mall',
+  'department_store', 'pharmacy', 'drugstore', 'hardware_store', 'home_goods_store', 'sporting_goods_store',
+  'clothing_store', 'car_dealer', 'car_repair', 'lodging', 'hotel', 'motel', 'real_estate_agency', 'insurance_agency',
+  'bank', 'atm', 'school', 'primary_school', 'secondary_school', 'church', 'place_of_worship', 'doctor', 'dentist',
+]);
+
+/** Drop search results that aren't really things to do. */
+export function isRealActivity(p: Place): boolean {
+  if (p.primaryType && NOT_ACTIVITIES.has(p.primaryType)) return false;
+  if (!p.tag) return true; // came from a typed Nearby Search: Google already filtered by type
+  if (p.types.some((t) => NOT_ACTIVITIES.has(t)) && !p.types.includes('amusement_center')) return false;
+  const rule = QUERY_MATCH[p.tag];
+  if (!rule) return true;
+  return rule.name.test(p.name) || p.types.some((t) => rule.types.includes(t));
+}
+
 export const CATEGORY_BY_ID = Object.fromEntries(CATEGORIES.map((c) => [c.id, c]));
 
 type Info = {

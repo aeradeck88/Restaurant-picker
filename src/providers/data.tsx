@@ -1,7 +1,7 @@
 import * as Location from 'expo-location';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
-import { groupsToSearch } from '@/lib/activities';
+import { groupsToSearch, isRealActivity } from '@/lib/activities';
 import {
   fetchFavorites,
   fetchProfile,
@@ -190,8 +190,9 @@ export function DataProvider({ children }: { children: ReactNode }) {
           area: typed || undefined,
           groups: groupsToSearch(opts?.funFilters ?? funFilters),
         });
-        remember(...res.activities);
-        setFunResults(res.activities);
+        const real = res.activities.filter(isRealActivity);
+        remember(...real);
+        setFunResults(real);
         setSearchedKey((s) => ({ ...s, fun: key }));
         if (__DEV__ && res.warnings?.length) console.warn('activity search warnings', res.warnings);
       } catch (e) {

@@ -3,7 +3,7 @@ import * as Haptics from 'expo-haptics';
 import * as Linking from 'expo-linking';
 import { router } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Platform, Pressable, Share, Switch, TextInput, View } from 'react-native';
+import { Alert, Keyboard, Platform, Pressable, Share, Switch, TextInput, View } from 'react-native';
 
 import { BudgetPicker } from '@/components/budget-picker';
 import { Mo } from '@/components/mo';
@@ -69,6 +69,7 @@ export default function DatePlanner() {
   const busy = d.searching.food || d.searching.fun;
 
   async function makePlan(what: 'new' | 'dinner' | 'activity') {
+    Keyboard.dismiss();
     setError(null);
     if (what === 'new') setPlan(null);
     if (needFood || needFun) {
@@ -226,7 +227,7 @@ export default function DatePlanner() {
 
           <StepRow step={plan.steps[0]} onShuffle={() => makePlan(plan.steps[0].role)} />
           <Row gap={6}>
-            <Ionicons name="car-outline" size={16} color={t.textSecondary} />
+            <Ionicons name={plan.miles != null && plan.miles < 0.2 ? 'walk-outline' : 'car-outline'} size={16} color={t.textSecondary} />
             <ThemedText type="small" themeColor="textSecondary">
               {plan.miles != null && plan.miles < 0.2 ? 'Walk next door' : `${plan.miles != null ? `${plan.miles.toFixed(1)} mi, ` : ''}~${plan.travelMin} min to get there`}
             </ThemedText>
